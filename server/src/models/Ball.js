@@ -56,6 +56,11 @@ const ballSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    commentaryStyles: {
+      hinglishFunny: { type: String, default: '' },
+      englishPro: { type: String, default: '' },
+      short: { type: String, default: '' },
+    },
   },
   {
     timestamps: true,

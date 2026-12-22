@@ -23,6 +23,7 @@ export function useMatchSocket(matchId = 'demo', initialSince = 0) {
   const [wsError, setWsError] = useState(null);
   const [liveLeaderboard, setLiveLeaderboard] = useState(null);
   const [liveChatMessages, setLiveChatMessages] = useState([]);
+  const [inningsSummary, setInningsSummary] = useState(null);
 
   const lastSeqRef = useRef(initialSince);
   const seenSeqsRef = useRef(new Set());
@@ -97,6 +98,20 @@ export function useMatchSocket(matchId = 'demo', initialSince = 0) {
             setLiveChatMessages((prev) =>
               prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]
             );
+            return;
+          }
+          if (msg?.type === 'commentary' && typeof msg.seq === 'number') {
+            setBalls((prev) =>
+              prev.map((b) =>
+                b.seq === msg.seq
+                  ? { ...b, commentaryStyles: msg.commentaryStyles }
+                  : b
+              )
+            );
+            return;
+          }
+          if (msg?.type === 'innings_summary' && Array.isArray(msg.highlights)) {
+            setInningsSummary({ innings: msg.innings, highlights: msg.highlights });
             return;
           }
           if (msg?.type !== 'ball' || typeof msg.seq !== 'number') return;
@@ -189,5 +204,6 @@ export function useMatchSocket(matchId = 'demo', initialSince = 0) {
     wsError,
     liveLeaderboard,
     liveChatMessages,
+    inningsSummary,
   };
 }

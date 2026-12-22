@@ -1,0 +1,118 @@
+import { useState } from 'react';
+
+export function AskMatchPanel({ auth, onRequireAuth }) {
+  const [question, setQuestion] = useState('');
+  const [answer, setAnswer] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  async function handleAsk(e) {
+    e.preventDefault();
+    if (!auth?.token) {
+      onRequireAuth();
+      return;
+    }
+
+    const q = question.trim();
+    if (!q) return;
+
+    setError('');
+    setLoading(true);
+    try {
+      const res = await fetch('/api/matches/demo/ask', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${auth.token}`,
+        },
+        body: JSON.stringify({ question: q }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'Could not get answer.');
+        return;
+      }
+      setAnswer(data.answer);
+    } catch {
+      setError('Network error asking match AI.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <section
+      aria-label="Ask The Match AI"
+      className="rounded-xl border border-slate-800 bg-slate-900/80 p-4"
+    >
+      <div className="flex items-center justify-between mb-2.5">
+        <h2 className="text-sm font-semibold text-slate-100">
+          Ask The Match (AI)
+        </h2>
+        <span className="text-[11px] text-emerald-400">Fact-verified</span>
+      </div>
+
+      {!auth?.token ? (
+        <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 flex items-center justify-between gap-2">
+          <p className="text-xs text-slate-300">
+            Sign in to ask live match stats & over questions.
+          </p>
+          <button
+            type="button"
+            onClick={onRequireAuth}
+            aria-label="Sign in to ask the match"
+            className="shrink-0 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
+          >
+            Sign In
+          </button>
+        </div>
+      ) : (
+        <form onSubmit={handleAsk} className="space-y-2">
+          <label
+            htmlFor="ask-input"
+            className="block text-[11px] font-medium text-slate-400"
+          >
+            Ask anything (e.g. &quot;last over me kitne run bane?&quot;)
+          </label>
+          <div className="flex items-center gap-2">
+            <input
+              id="ask-input"
+              type="text"
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              placeholder="last over me kitne run bane?"
+              className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder:text-slate-500"
+            />
+            <button
+              type="submit"
+              disabled={loading}
+              aria-label="Ask AI about the match"
+              className="shrink-0 rounded-lg bg-emerald-500 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+            >
+              {loading ? '...' : 'Ask'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {error && (
+        <div
+          role="alert"
+          className="mt-2.5 rounded-lg border border-rose-500/40 bg-rose-950/60 px-3 py-2 text-xs text-rose-200"
+        >
+          {error}
+        </div>
+      )}
+
+      {answer && (
+        <div
+          aria-live="polite"
+          className="mt-2.5 rounded-lg border border-emerald-500/30 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-100"
+        >
+          {answer}
+        </div>
+      )}
+    </section>
+  );
+}

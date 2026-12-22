@@ -1,3 +1,11 @@
+import { useState } from 'react';
+
+const STYLES = [
+  { id: 'hinglishFunny', label: 'Hinglish' },
+  { id: 'englishPro', label: 'Pro' },
+  { id: 'short', label: 'Short' },
+];
+
 function getOutcomeBadge(ball) {
   if (ball.isWicket) {
     return { label: 'W', cls: 'bg-rose-600 text-white border-rose-400' };
@@ -21,6 +29,7 @@ function getOutcomeBadge(ball) {
 }
 
 export function BallFeed({ balls, loading, error, onRetry }) {
+  const [style, setStyle] = useState('hinglishFunny');
   const newestFirst = [...balls].sort((a, b) => b.seq - a.seq);
 
   return (
@@ -28,11 +37,39 @@ export function BallFeed({ balls, loading, error, onRetry }) {
       aria-label="Ball by Ball Commentary"
       className="rounded-xl border border-slate-800 bg-slate-900/80 p-4"
     >
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="text-sm font-semibold text-slate-100">
-          Ball-by-Ball Commentary
-        </h2>
-        <span className="text-xs text-slate-400">{balls.length} balls</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div className="flex items-center gap-2">
+          <h2 className="text-sm font-semibold text-slate-100">
+            Ball-by-Ball Commentary
+          </h2>
+          <span className="text-xs text-slate-400">({balls.length})</span>
+        </div>
+
+        <div
+          role="group"
+          aria-label="Commentary style"
+          className="inline-flex rounded-lg border border-slate-700 bg-slate-950 p-0.5"
+        >
+          {STYLES.map((s) => {
+            const active = style === s.id;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setStyle(s.id)}
+                aria-pressed={active}
+                aria-label={`Switch commentary to ${s.label}`}
+                className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                  active
+                    ? 'bg-emerald-500 text-slate-950 font-semibold'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                {s.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {loading && (
@@ -76,6 +113,8 @@ export function BallFeed({ balls, loading, error, onRetry }) {
           {newestFirst.map((ball) => {
             const badge = getOutcomeBadge(ball);
             const overLabel = `${Math.max(0, ball.over - 1)}.${ball.ballInOver}`;
+            const line =
+              ball.commentaryStyles?.[style] || ball.commentary;
 
             return (
               <li
@@ -95,7 +134,7 @@ export function BallFeed({ balls, loading, error, onRetry }) {
 
                 <div className="min-w-0 flex-1">
                   <p className="text-xs text-slate-200 leading-relaxed break-words">
-                    {ball.commentary}
+                    {line}
                   </p>
                   <p className="mt-1 text-[11px] text-slate-500">
                     Inn {ball.innings} • Seq #{ball.seq}

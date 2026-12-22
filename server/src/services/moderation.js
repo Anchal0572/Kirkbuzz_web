@@ -1,5 +1,4 @@
-import { GoogleGenAI } from '@google/genai';
-import { env } from '../config/env.js';
+import { callLLM } from '../utils/ai.js';
 
 const LOCAL_ABUSE_WORDS = [
   // English profanity / slurs
@@ -84,21 +83,13 @@ export function checkLocalModeration(text) {
 }
 
 async function defaultGeminiCheck(text) {
-  const apiKey = env.geminiApiKey;
-  if (!apiKey || apiKey === 'your_gemini_api_key_here') {
-    return 'ALLOW';
-  }
-
-  const ai = new GoogleGenAI({ apiKey });
-  const response = await ai.models.generateContent({
-    model: 'gemini-2.5-flash',
-    contents: `You are a cricket match chat moderator. Reply ONLY with "ALLOW" or "BLOCK".
+  const prompt = `You are a cricket match chat moderator. Reply ONLY with "ALLOW" or "BLOCK".
 Normal cricket talk like "he killed that bowler", "deadly yorker", "smashed him" is ALLOWED.
 Block hate speech, slurs, harassment, or explicit profanity in English or Hindi/Hinglish.
-Message: "${text}"`,
-  });
+Message: "${text}"`;
 
-  return (response?.text || '').trim().toUpperCase();
+  const { text: reply } = await callLLM(prompt, { timeoutMs: 3000 });
+  return reply.trim().toUpperCase();
 }
 
 /**

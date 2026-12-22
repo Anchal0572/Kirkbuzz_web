@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AskMatchPanel } from './components/AskMatchPanel.jsx';
 import { AuthModal } from './components/AuthModal.jsx';
 import { BallFeed } from './components/BallFeed.jsx';
 import { ChatPanel } from './components/ChatPanel.jsx';
@@ -35,6 +36,7 @@ export default function App() {
     missedCount,
     liveLeaderboard,
     liveChatMessages,
+    inningsSummary,
   } = useMatchSocket('demo', 0);
 
   const loadMatchInfo = useCallback(async () => {
@@ -135,6 +137,27 @@ export default function App() {
           scorecard={scorecard}
           loading={initialLoading && balls.length === 0}
           lastBall={lastBall}
+        />
+
+        {inningsSummary && (
+          <section
+            aria-label="Innings Highlights"
+            className="rounded-xl border border-emerald-500/30 bg-emerald-950/30 p-4"
+          >
+            <h2 className="text-sm font-semibold text-emerald-300 mb-2">
+              Innings {inningsSummary.innings} Highlights
+            </h2>
+            <ul className="list-disc pl-4 space-y-1 text-xs text-slate-200">
+              {inningsSummary.highlights.map((h, i) => (
+                <li key={i}>{h}</li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <AskMatchPanel
+          auth={auth}
+          onRequireAuth={() => setAuthModalOpen(true)}
         />
 
         <PredictionPanel

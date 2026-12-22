@@ -124,3 +124,28 @@ export async function createBall(ballData) {
   memoryBalls.set(ballData.matchId, list);
   return saved;
 }
+
+export async function updateBallCommentaryStyles(matchId, seq, commentaryStyles) {
+  if (isDbConnected()) {
+    const updated = await Ball.findOneAndUpdate(
+      { matchId, seq },
+      {
+        $set: {
+          commentaryStyles,
+          commentary: commentaryStyles.englishPro || undefined,
+        },
+      },
+      { new: true }
+    ).lean();
+    return updated ? { ...updated, id: String(updated._id) } : null;
+  }
+
+  const list = memoryBalls.get(matchId) || [];
+  const target = list.find((b) => b.seq === seq);
+  if (!target) return null;
+  target.commentaryStyles = commentaryStyles;
+  if (commentaryStyles.englishPro) {
+    target.commentary = commentaryStyles.englishPro;
+  }
+  return { ...target };
+}

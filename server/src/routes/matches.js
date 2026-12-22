@@ -17,6 +17,7 @@ import {
   getLeaderboard,
 } from '../repositories/predictionRepository.js';
 import { moderateMessage } from '../services/moderation.js';
+import { askMatchQuestion } from '../services/askMatch.js';
 import { computeScorecard } from '../services/scorecard.js';
 import { generateNextBall, matchEvents } from '../services/simulator.js';
 
@@ -175,8 +176,17 @@ router.post('/:id/chat', requireAuth, chatRateLimiter, async (req, res) => {
   }
 });
 
-router.post('/:id/ask', requireAuth, (req, res) => {
-  return res.status(200).json({ answer: 'AI Q&A coming in next phase' });
+router.post('/:id/ask', requireAuth, async (req, res) => {
+  try {
+    const question = req.body?.question;
+    if (typeof question !== 'string' || !question.trim()) {
+      return res.status(400).json({ error: 'question is required' });
+    }
+    const answer = await askMatchQuestion(req.params.id, question.trim());
+    return res.status(200).json({ answer });
+  } catch {
+    return res.status(500).json({ error: 'Failed to answer question' });
+  }
 });
 
 // Admin-only endpoint: generate and persist the next ball immediately

@@ -5,6 +5,12 @@ import {
   getBallsForInnings,
   getLastBall,
 } from '../repositories/matchRepository.js';
+import { hasConnectedViewers } from '../ws/matchSocket.js';
+import {
+  buildTemplateCommentary,
+  enqueueCommentaryUpgrade,
+} from './commentary.js';
+import { generateInningsSummary } from './inningsSummary.js';
 import { scorePendingOvers } from './predictionScorer.js';
 
 export const matchEvents = new EventEmitter();
@@ -114,7 +120,9 @@ export async function generateNextBall(matchId = 'demo', overrideOutcome = null)
   let wickets = inningsBalls.filter((b) => b.isWicket).length;
 
   // Start next innings when 20 overs (120 legal balls) or 10 wickets are reached.
+  let completedInnings = null;
   if (legalBalls >= 120 || wickets >= 10) {
+    completedInnings = innings;
     innings += 1;
     legalBalls = 0;
     wickets = 0;
@@ -140,7 +148,7 @@ export async function generateNextBall(matchId = 'demo', overrideOutcome = null)
   const batsman = batters[Math.min(wickets, batters.length - 1)];
   const bowler = bowlers[(over - 1) % bowlers.length];
 
-  const savedBall = await createBall({
+  const ballDraft = {
     matchId,
     seq: nextSeq,
     innings,
@@ -152,11 +160,36 @@ export async function generateNextBall(matchId = 'demo', overrideOutcome = null)
     isWicket: outcome.isWicket,
     isLegal: outcome.isLegal,
     extraType: outcome.extraType,
-    commentary: `${bowler} to ${batsman}: ${outcome.text}`,
+  };
+  const commentaryStyles = buildTemplateCommentary(ballDraft);
+
+  const savedBall = await createBall({
+    ...ballDraft,
+    commentary: commentaryStyles.englishPro,
+    commentaryStyles,
   });
 
-  // Save to DB first, then emit event for live subscribers.
+  // Save to DB first, then emit event for live subscribers (never wait for AI).
   matchEvents.emit('ball', savedBall);
+
+  // Upgrade commentary in background batches only when viewers are connected.
+  enqueueCommentaryUpgrade(savedBall, {
+    hasViewers: hasConnectedViewers,
+    onUpgraded: (payload) => matchEvents.emit('commentary', payload),
+  });
+
+  // Generate 3-highlight summary in background when an innings finishes.
+  if (completedInnings !== null) {
+    generateInningsSummary(matchId, completedInnings)
+      .then((highlights) => {
+        matchEvents.emit('innings_summary', {
+          matchId,
+          innings: completedInnings,
+          highlights,
+        });
+      })
+      .catch(() => {});
+  }
 
   // Score any newly completed overs and notify live leaderboard subscribers.
   const { scoredCount, leaderboard } = await scorePendingOvers(matchId);
