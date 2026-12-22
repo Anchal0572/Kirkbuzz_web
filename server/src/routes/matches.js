@@ -1,10 +1,16 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { VALID_BUCKETS } from '../models/Prediction.js';
 import {
   findMatchById,
   getBallsSince,
   listMatches,
 } from '../repositories/matchRepository.js';
+import {
+  createPrediction,
+  findPredictionsByUser,
+  getLeaderboard,
+} from '../repositories/predictionRepository.js';
 import { computeScorecard } from '../services/scorecard.js';
 import { generateNextBall } from '../services/simulator.js';
 
@@ -48,13 +54,73 @@ router.get('/:id/balls', async (req, res) => {
   }
 });
 
-router.get('/:id/leaderboard', (_req, res) => {
-  return res.status(200).json({ leaderboard: [] });
+// Public: get match prediction leaderboard
+router.get('/:id/leaderboard', async (req, res) => {
+  try {
+    const leaderboard = await getLeaderboard(req.params.id);
+    return res.status(200).json({ leaderboard });
+  } catch {
+    return res.status(500).json({ error: 'Failed to fetch leaderboard' });
+  }
 });
 
-// Protected fan/authenticated endpoints
-router.post('/:id/predictions', requireAuth, (req, res) => {
-  return res.status(201).json({ ok: true, matchId: req.params.id, userId: req.user.id });
+// Protected: get current user's predictions for a match
+router.get('/:id/predictions/me', requireAuth, async (req, res) => {
+  try {
+    const predictions = await findPredictionsByUser(req.params.id, req.user.id);
+    return res.status(200).json({ predictions });
+  } catch {
+    return res.status(500).json({ error: 'Failed to fetch predictions' });
+  }
+});
+
+// Protected: submit over prediction {innings, over, bucket}
+router.post('/:id/predictions', requireAuth, async (req, res) => {
+  try {
+    const matchId = req.params.id;
+    const { innings, over, bucket } = req.body || {};
+
+    if (
+      !Number.isInteger(innings) ||
+      innings < 1 ||
+      !Number.isInteger(over) ||
+      over < 1 ||
+      over > 20 ||
+      !VALID_BUCKETS.includes(bucket)
+    ) {
+      return res.status(400).json({
+        error: 'Valid integer innings (>=1), over (1-20), and bucket ("0-5", "6-10", "11+") are required',
+      });
+    }
+
+    const balls = await getBallsSince(matchId, 0);
+    const isLocked = balls.some(
+      (b) => b.innings > innings || (b.innings === innings && b.over >= over)
+    );
+    if (isLocked) {
+      return res.status(403).json({
+        error: `Over ${over} of innings ${innings} is already locked`,
+      });
+    }
+
+    const prediction = await createPrediction({
+      userId: req.user.id,
+      userName: req.user.name,
+      matchId,
+      innings,
+      over,
+      bucket,
+    });
+
+    return res.status(201).json({ prediction });
+  } catch (err) {
+    if (err?.code === 11000) {
+      return res.status(409).json({
+        error: 'You already submitted a prediction for this over',
+      });
+    }
+    return res.status(500).json({ error: 'Failed to save prediction' });
+  }
 });
 
 router.post('/:id/chat', requireAuth, (req, res) => {

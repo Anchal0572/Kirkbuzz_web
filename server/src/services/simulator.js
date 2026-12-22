@@ -5,6 +5,7 @@ import {
   getBallsForInnings,
   getLastBall,
 } from '../repositories/matchRepository.js';
+import { scorePendingOvers } from './predictionScorer.js';
 
 export const matchEvents = new EventEmitter();
 
@@ -156,6 +157,13 @@ export async function generateNextBall(matchId = 'demo', overrideOutcome = null)
 
   // Save to DB first, then emit event for live subscribers.
   matchEvents.emit('ball', savedBall);
+
+  // Score any newly completed overs and notify live leaderboard subscribers.
+  const { scoredCount, leaderboard } = await scorePendingOvers(matchId);
+  if (scoredCount > 0 && leaderboard) {
+    matchEvents.emit('leaderboard', { matchId, leaderboard });
+  }
+
   return savedBall;
 }
 

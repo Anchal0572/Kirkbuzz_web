@@ -21,6 +21,7 @@ export function useMatchSocket(matchId = 'demo', initialSince = 0) {
   const [catchingUp, setCatchingUp] = useState(false);
   const [missedCount, setMissedCount] = useState(0);
   const [wsError, setWsError] = useState(null);
+  const [liveLeaderboard, setLiveLeaderboard] = useState(null);
 
   const lastSeqRef = useRef(initialSince);
   const seenSeqsRef = useRef(new Set());
@@ -87,6 +88,10 @@ export function useMatchSocket(matchId = 'demo', initialSince = 0) {
         if (isUnmounted) return;
         try {
           const msg = JSON.parse(event.data);
+          if (msg?.type === 'leaderboard' && Array.isArray(msg.leaderboard)) {
+            setLiveLeaderboard(msg.leaderboard);
+            return;
+          }
           if (msg?.type !== 'ball' || typeof msg.seq !== 'number') return;
 
           if (seenSeqsRef.current.has(msg.seq) || msg.seq <= lastSeqRef.current) {
@@ -175,5 +180,6 @@ export function useMatchSocket(matchId = 'demo', initialSince = 0) {
     catchingUp,
     missedCount,
     wsError,
+    liveLeaderboard,
   };
 }

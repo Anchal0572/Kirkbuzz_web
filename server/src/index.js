@@ -3,6 +3,7 @@ import { createApp } from './app.js';
 import { connectDB } from './config/db.js';
 import { env } from './config/env.js';
 import { ensureDemoMatch } from './repositories/matchRepository.js';
+import { scorePendingOvers } from './services/predictionScorer.js';
 import { seedAdmin } from './services/seedAdmin.js';
 import { startDemoSimulator } from './services/simulator.js';
 import { attachWebSocketServer } from './ws/matchSocket.js';
@@ -21,6 +22,7 @@ async function startServer() {
   }
 
   await ensureDemoMatch();
+  await scorePendingOvers('demo');
 
   const app = createApp();
   const server = http.createServer(app);

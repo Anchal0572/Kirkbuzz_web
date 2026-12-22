@@ -51,7 +51,20 @@ export function attachWebSocketServer(
     }
   }
 
+  function onLeaderboardUpdated({ matchId, leaderboard }) {
+    const subscribers = clientsByMatch.get(matchId);
+    if (!subscribers) return;
+
+    const payload = JSON.stringify({ type: 'leaderboard', matchId, leaderboard });
+    for (const clientState of subscribers) {
+      if (clientState.ws.readyState === WebSocket.OPEN) {
+        clientState.ws.send(payload);
+      }
+    }
+  }
+
   matchEvents.on('ball', onBallEmitted);
+  matchEvents.on('leaderboard', onLeaderboardUpdated);
 
   wss.on('connection', async (ws, req) => {
     const url = new URL(req.url || '/ws', 'http://localhost');
@@ -116,6 +129,7 @@ export function attachWebSocketServer(
   wss.on('close', () => {
     clearInterval(heartbeatTimer);
     matchEvents.off('ball', onBallEmitted);
+    matchEvents.off('leaderboard', onLeaderboardUpdated);
   });
 
   return wss;
