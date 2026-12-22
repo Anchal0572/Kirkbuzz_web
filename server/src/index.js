@@ -5,6 +5,7 @@ import { env } from './config/env.js';
 import { ensureDemoMatch } from './repositories/matchRepository.js';
 import { seedAdmin } from './services/seedAdmin.js';
 import { startDemoSimulator } from './services/simulator.js';
+import { attachWebSocketServer } from './ws/matchSocket.js';
 
 async function startServer() {
   if (env.mongodbUri) {
@@ -20,10 +21,12 @@ async function startServer() {
   }
 
   await ensureDemoMatch();
-  startDemoSimulator({ intervalMs: 2500 });
 
   const app = createApp();
   const server = http.createServer(app);
+  attachWebSocketServer(server);
+
+  startDemoSimulator({ intervalMs: 2500 });
 
   server.listen(env.port, () => {
     console.log(`Krikbuzz Live server listening on http://localhost:${env.port}`);
