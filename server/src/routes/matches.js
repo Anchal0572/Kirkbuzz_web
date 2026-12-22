@@ -20,6 +20,7 @@ import { moderateMessage } from '../services/moderation.js';
 import { askMatchQuestion } from '../services/askMatch.js';
 import { computeScorecard } from '../services/scorecard.js';
 import { generateNextBall, matchEvents } from '../services/simulator.js';
+import { computeWinProbability } from '../services/winPredictor.js';
 
 const router = Router();
 
@@ -33,6 +34,7 @@ router.get('/', async (_req, res) => {
         return {
           ...match,
           scorecard: computeScorecard(balls),
+          winProbability: computeWinProbability(balls),
         };
       })
     );

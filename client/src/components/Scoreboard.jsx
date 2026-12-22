@@ -1,4 +1,4 @@
-export function Scoreboard({ match, scorecard, loading, lastBall }) {
+export function Scoreboard({ match, scorecard, winProbability, loading, lastBall }) {
   if (loading) {
     return (
       <section
@@ -63,6 +63,31 @@ export function Scoreboard({ match, scorecard, loading, lastBall }) {
           </span>
         </div>
       </div>
+
+      {winProbability && (
+        <div className="mt-3 pt-2.5 border-t border-slate-800/80">
+          <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1">
+            <span>
+              {battingTeam} {winProbability.battingTeamPct}%
+            </span>
+            <span className="uppercase tracking-wider text-slate-500">
+              Win {winProbability.label}
+            </span>
+            <span>
+              {scorecard.innings % 2 === 1
+                ? match?.teamB || 'AUS'
+                : match?.teamA || 'IND'}{' '}
+              {winProbability.bowlingTeamPct}%
+            </span>
+          </div>
+          <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+            <div
+              className="h-full bg-emerald-500 transition-all duration-300"
+              style={{ width: `${winProbability.battingTeamPct}%` }}
+            />
+          </div>
+        </div>
+      )}
 
       {lastBall && (
         <div className="mt-3 pt-2.5 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">

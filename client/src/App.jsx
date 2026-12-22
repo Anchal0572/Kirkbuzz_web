@@ -3,14 +3,18 @@ import { AskMatchPanel } from './components/AskMatchPanel.jsx';
 import { AuthModal } from './components/AuthModal.jsx';
 import { BallFeed } from './components/BallFeed.jsx';
 import { ChatPanel } from './components/ChatPanel.jsx';
+import { DebugPage } from './components/DebugPage.jsx';
 import { Leaderboard } from './components/Leaderboard.jsx';
 import { OfflineBanner } from './components/OfflineBanner.jsx';
 import { PredictionPanel } from './components/PredictionPanel.jsx';
+import { PushButton } from './components/PushButton.jsx';
 import { Scoreboard } from './components/Scoreboard.jsx';
 import { useMatchSocket } from './hooks/useMatchSocket.js';
 import { computeScorecard } from './utils/scorecard.js';
+import { computeWinProbability } from './utils/winPredictor.js';
 
 const AUTH_STORAGE_KEY = 'krikbuzz_auth';
+const LAST_SCORECARD_KEY = 'krikbuzz_last_scorecard';
 
 function loadStoredAuth() {
   try {
@@ -27,6 +31,20 @@ export default function App() {
   const [match, setMatch] = useState(null);
   const [initialLoading, setInitialLoading] = useState(true);
   const [fetchError, setFetchError] = useState('');
+  const [isDebugView, setIsDebugView] = useState(
+    () => window.location.pathname === '/debug'
+  );
+
+  useEffect(() => {
+    const onPopState = () => setIsDebugView(window.location.pathname === '/debug');
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  function navigateTo(path) {
+    window.history.pushState({}, '', path);
+    setIsDebugView(path === '/debug');
+  }
 
   const {
     balls,
@@ -62,7 +80,29 @@ export default function App() {
 
   const scorecard = useMemo(() => {
     if (balls.length > 0) return computeScorecard(balls);
-    return match?.scorecard || computeScorecard([]);
+    if (match?.scorecard) return match.scorecard;
+    try {
+      const cached = localStorage.getItem(LAST_SCORECARD_KEY);
+      if (cached) return JSON.parse(cached);
+    } catch {
+      // ignore storage errors
+    }
+    return computeScorecard([]);
+  }, [balls, match]);
+
+  useEffect(() => {
+    if (balls.length > 0 || match?.scorecard) {
+      try {
+        localStorage.setItem(LAST_SCORECARD_KEY, JSON.stringify(scorecard));
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }, [scorecard, balls.length, match]);
+
+  const winProbability = useMemo(() => {
+    if (balls.length > 0) return computeWinProbability(balls);
+    return match?.winProbability || computeWinProbability([]);
   }, [balls, match]);
 
   const lastBall = balls.length > 0 ? balls[balls.length - 1] : null;
@@ -91,6 +131,15 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <PushButton />
+            <button
+              type="button"
+              onClick={() => navigateTo(isDebugView ? '/' : '/debug')}
+              aria-label={isDebugView ? 'Back to live match' : 'Open debug page'}
+              className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-[11px] font-medium text-slate-300 hover:bg-slate-800"
+            >
+              {isDebugView ? 'Live' : 'Debug'}
+            </button>
             <span
               className={`hidden sm:inline-block h-2 w-2 rounded-full ${
                 status === 'open' ? 'bg-emerald-400' : 'bg-amber-400'
@@ -125,19 +174,23 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-2xl space-y-3 px-3 py-4">
-        <OfflineBanner
-          isDisconnected={isDisconnected}
-          catchingUp={catchingUp}
-          missedCount={missedCount}
-        />
+      {isDebugView ? (
+        <DebugPage onBack={() => navigateTo('/')} />
+      ) : (
+        <main className="mx-auto max-w-2xl space-y-3 px-3 py-4">
+          <OfflineBanner
+            isDisconnected={isDisconnected}
+            catchingUp={catchingUp}
+            missedCount={missedCount}
+          />
 
-        <Scoreboard
-          match={match}
-          scorecard={scorecard}
-          loading={initialLoading && balls.length === 0}
-          lastBall={lastBall}
-        />
+          <Scoreboard
+            match={match}
+            scorecard={scorecard}
+            winProbability={winProbability}
+            loading={initialLoading && balls.length === 0}
+            lastBall={lastBall}
+          />
 
         {inningsSummary && (
           <section
@@ -175,13 +228,14 @@ export default function App() {
           onRequireAuth={() => setAuthModalOpen(true)}
         />
 
-        <BallFeed
-          balls={balls}
-          loading={initialLoading && balls.length === 0 && !fetchError}
-          error={fetchError}
-          onRetry={loadMatchInfo}
-        />
-      </main>
+          <BallFeed
+            balls={balls}
+            loading={initialLoading && balls.length === 0 && !fetchError}
+            error={fetchError}
+            onRetry={loadMatchInfo}
+          />
+        </main>
+      )}
 
       <AuthModal
         isOpen={authModalOpen}

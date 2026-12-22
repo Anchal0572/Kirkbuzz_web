@@ -12,6 +12,7 @@ import {
 } from './commentary.js';
 import { generateInningsSummary } from './inningsSummary.js';
 import { scorePendingOvers } from './predictionScorer.js';
+import { sendWicketNotification } from './pushService.js';
 
 export const matchEvents = new EventEmitter();
 
@@ -171,6 +172,10 @@ export async function generateNextBall(matchId = 'demo', overrideOutcome = null)
 
   // Save to DB first, then emit event for live subscribers (never wait for AI).
   matchEvents.emit('ball', savedBall);
+
+  if (savedBall.isWicket) {
+    sendWicketNotification(savedBall).catch(() => {});
+  }
 
   // Upgrade commentary in background batches only when viewers are connected.
   enqueueCommentaryUpgrade(savedBall, {

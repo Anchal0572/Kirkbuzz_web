@@ -179,3 +179,14 @@ export async function getLeaderboard(matchId) {
       a.name.localeCompare(b.name)
   );
 }
+
+export async function countScoredPredictions() {
+  if (isDbConnected()) {
+    return Prediction.countDocuments({ status: 'scored' });
+  }
+  let count = 0;
+  for (const p of memoryPredictions.values()) {
+    if (p.status === 'scored') count += 1;
+  }
+  return count;
+}

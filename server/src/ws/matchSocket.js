@@ -9,6 +9,14 @@ export function hasConnectedViewers(matchId) {
   return Boolean(set && set.size > 0);
 }
 
+export function getConnectedClientCount() {
+  let total = 0;
+  for (const set of activeClientsByMatch.values()) {
+    total += set.size;
+  }
+  return total;
+}
+
 /**
  * Attaches a raw `ws` WebSocket server on `/ws` to the given HTTP server.
  * Supports `?matchId=<id>&since=<seq>` with gapless/deduped replay-to-live handoff
