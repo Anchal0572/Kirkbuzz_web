@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-export function AskMatchPanel({ auth, onRequireAuth }) {
+export function AskMatchPanel({ auth, onRequireAuth, onAuthExpired }) {
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState('');
   const [loading, setLoading] = useState(false);
@@ -29,6 +29,10 @@ export function AskMatchPanel({ auth, onRequireAuth }) {
       });
 
       const data = await res.json();
+      if (res.status === 401) {
+        onAuthExpired?.();
+        return;
+      }
       if (!res.ok) {
         setError(data.error || 'Could not get answer.');
         return;

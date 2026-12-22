@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 
-export function ChatPanel({ liveChatMessages, auth, onRequireAuth }) {
+export function ChatPanel({
+  liveChatMessages,
+  auth,
+  onRequireAuth,
+  onAuthExpired,
+}) {
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [text, setText] = useState('');
@@ -64,6 +69,10 @@ export function ChatPanel({ liveChatMessages, auth, onRequireAuth }) {
       });
 
       const data = await res.json();
+      if (res.status === 401) {
+        onAuthExpired?.();
+        return;
+      }
       if (!res.ok) {
         if (res.status === 422) {
           setError(data.error || 'Message blocked by moderation (422).');

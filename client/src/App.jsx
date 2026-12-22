@@ -78,6 +78,31 @@ export default function App() {
     loadMatchInfo();
   }, [loadMatchInfo]);
 
+  // Clear stale/expired tokens automatically on load (e.g. after server restart).
+  useEffect(() => {
+    if (!auth?.token) return;
+    let cancelled = false;
+    fetch('/api/auth/me', {
+      headers: { Authorization: `Bearer ${auth.token}` },
+    })
+      .then((res) => {
+        if (!cancelled && res.status === 401) {
+          setAuth(null);
+          localStorage.removeItem(AUTH_STORAGE_KEY);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [auth?.token]);
+
+  const handleAuthExpired = useCallback(() => {
+    setAuth(null);
+    localStorage.removeItem(AUTH_STORAGE_KEY);
+    setAuthModalOpen(true);
+  }, []);
+
   const scorecard = useMemo(() => {
     if (balls.length > 0) return computeScorecard(balls);
     if (match?.scorecard) return match.scorecard;
@@ -208,25 +233,28 @@ export default function App() {
           </section>
         )}
 
-        <AskMatchPanel
-          auth={auth}
-          onRequireAuth={() => setAuthModalOpen(true)}
-        />
+          <AskMatchPanel
+            auth={auth}
+            onRequireAuth={() => setAuthModalOpen(true)}
+            onAuthExpired={handleAuthExpired}
+          />
 
-        <PredictionPanel
-          balls={balls}
-          scorecard={scorecard}
-          auth={auth}
-          onRequireAuth={() => setAuthModalOpen(true)}
-        />
+          <PredictionPanel
+            balls={balls}
+            scorecard={scorecard}
+            auth={auth}
+            onRequireAuth={() => setAuthModalOpen(true)}
+            onAuthExpired={handleAuthExpired}
+          />
 
-        <Leaderboard liveLeaderboard={liveLeaderboard} />
+          <Leaderboard liveLeaderboard={liveLeaderboard} />
 
-        <ChatPanel
-          liveChatMessages={liveChatMessages}
-          auth={auth}
-          onRequireAuth={() => setAuthModalOpen(true)}
-        />
+          <ChatPanel
+            liveChatMessages={liveChatMessages}
+            auth={auth}
+            onRequireAuth={() => setAuthModalOpen(true)}
+            onAuthExpired={handleAuthExpired}
+          />
 
           <BallFeed
             balls={balls}

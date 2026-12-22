@@ -2,10 +2,15 @@ import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
+import { requireAuth } from '../middleware/auth.js';
 import { sanitizeUser } from '../models/User.js';
 import { createUser, findUserByEmail } from '../repositories/userRepository.js';
 
 const router = Router();
+
+router.get('/me', requireAuth, (req, res) => {
+  return res.status(200).json({ user: req.user });
+});
 
 function signToken(user) {
   const id = String(user.id || user._id);

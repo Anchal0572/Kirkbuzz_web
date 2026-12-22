@@ -22,7 +22,13 @@ function getNextOpenOver(balls, scorecard) {
   return { innings: currentInnings + 1, over: 1 };
 }
 
-export function PredictionPanel({ balls, scorecard, auth, onRequireAuth }) {
+export function PredictionPanel({
+  balls,
+  scorecard,
+  auth,
+  onRequireAuth,
+  onAuthExpired,
+}) {
   const [selectedBucket, setSelectedBucket] = useState('6-10');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -41,7 +47,13 @@ export function PredictionPanel({ balls, scorecard, auth, onRequireAuth }) {
     fetch('/api/matches/demo/predictions/me', {
       headers: { Authorization: `Bearer ${auth.token}` },
     })
-      .then((res) => (res.ok ? res.json() : { predictions: [] }))
+      .then((res) => {
+        if (res.status === 401) {
+          onAuthExpired?.();
+          return { predictions: [] };
+        }
+        return res.ok ? res.json() : { predictions: [] };
+      })
       .then((data) => {
         if (!cancelled && Array.isArray(data.predictions)) {
           setMyPredictions(data.predictions);
@@ -84,6 +96,10 @@ export function PredictionPanel({ balls, scorecard, auth, onRequireAuth }) {
       });
 
       const data = await res.json();
+      if (res.status === 401) {
+        onAuthExpired?.();
+        return;
+      }
       if (!res.ok) {
         setError(data.error || 'Could not submit prediction');
         return;
