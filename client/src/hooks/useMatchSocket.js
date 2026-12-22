@@ -11,32 +11,62 @@ function buildWsUrl(matchId, since) {
 
 /**
  * Connects to `/ws?matchId=<id>&since=<seq>`, remembers lastSeq across reconnects,
- * reconnects with exponential backoff, and deduplicates balls by seq.
+ * reconnects with exponential backoff, deduplicates balls by seq, and tracks
+ * offline/catch-up state ("You missed N balls - Catching up...").
  */
 export function useMatchSocket(matchId = 'demo', initialSince = 0) {
   const [balls, setBalls] = useState([]);
   const [status, setStatus] = useState('connecting');
   const [lastSeq, setLastSeq] = useState(initialSince);
+  const [catchingUp, setCatchingUp] = useState(false);
+  const [missedCount, setMissedCount] = useState(0);
+  const [wsError, setWsError] = useState(null);
 
   const lastSeqRef = useRef(initialSince);
   const seenSeqsRef = useRef(new Set());
   const backoffRef = useRef(INITIAL_BACKOFF_MS);
+  const wasDisconnectedRef = useRef(false);
+  const catchupWindowRef = useRef(false);
+  const catchupTimerRef = useRef(null);
 
   useEffect(() => {
     let isUnmounted = false;
     let ws = null;
     let reconnectTimer = null;
 
-    // Reset state when switching to a different matchId
     lastSeqRef.current = initialSince;
     seenSeqsRef.current = new Set();
     backoffRef.current = INITIAL_BACKOFF_MS;
+    wasDisconnectedRef.current = false;
+    catchupWindowRef.current = false;
     setBalls([]);
     setLastSeq(initialSince);
+    setCatchingUp(false);
+    setMissedCount(0);
+    setWsError(null);
+
+    function startCatchupBanner() {
+      if (catchupTimerRef.current) clearTimeout(catchupTimerRef.current);
+      catchupWindowRef.current = true;
+      setCatchingUp(true);
+      setMissedCount(0);
+      catchupTimerRef.current = setTimeout(() => {
+        if (!isUnmounted) {
+          catchupWindowRef.current = false;
+          setCatchingUp(false);
+        }
+      }, 4000);
+    }
 
     function connect() {
       if (isUnmounted) return;
-      setStatus(lastSeqRef.current > initialSince ? 'reconnecting' : 'connecting');
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        wasDisconnectedRef.current = true;
+        setStatus('offline');
+        return;
+      }
+
+      setStatus(wasDisconnectedRef.current ? 'reconnecting' : 'connecting');
 
       const url = buildWsUrl(matchId, lastSeqRef.current);
       ws = new WebSocket(url);
@@ -44,7 +74,13 @@ export function useMatchSocket(matchId = 'demo', initialSince = 0) {
       ws.onopen = () => {
         if (isUnmounted) return;
         backoffRef.current = INITIAL_BACKOFF_MS;
+        setWsError(null);
         setStatus('open');
+
+        if (wasDisconnectedRef.current) {
+          wasDisconnectedRef.current = false;
+          startCatchupBanner();
+        }
       };
 
       ws.onmessage = (event) => {
@@ -53,7 +89,6 @@ export function useMatchSocket(matchId = 'demo', initialSince = 0) {
           const msg = JSON.parse(event.data);
           if (msg?.type !== 'ball' || typeof msg.seq !== 'number') return;
 
-          // Dedupe by seq
           if (seenSeqsRef.current.has(msg.seq) || msg.seq <= lastSeqRef.current) {
             return;
           }
@@ -61,6 +96,11 @@ export function useMatchSocket(matchId = 'demo', initialSince = 0) {
           seenSeqsRef.current.add(msg.seq);
           lastSeqRef.current = msg.seq;
           setLastSeq(msg.seq);
+
+          if (catchupWindowRef.current) {
+            setMissedCount((prev) => prev + 1);
+          }
+
           setBalls((prev) => [...prev, msg].sort((a, b) => a.seq - b.seq));
         } catch {
           // Ignore malformed frames
@@ -69,6 +109,13 @@ export function useMatchSocket(matchId = 'demo', initialSince = 0) {
 
       ws.onclose = () => {
         if (isUnmounted) return;
+        wasDisconnectedRef.current = true;
+
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          setStatus('offline');
+          return;
+        }
+
         setStatus('reconnecting');
         const delay = backoffRef.current;
         backoffRef.current = Math.min(backoffRef.current * 2, MAX_BACKOFF_MS);
@@ -76,16 +123,41 @@ export function useMatchSocket(matchId = 'demo', initialSince = 0) {
       };
 
       ws.onerror = () => {
+        if (isUnmounted) return;
+        setWsError('Live connection interrupted');
         ws?.close();
       };
     }
+
+    function handleOffline() {
+      if (isUnmounted) return;
+      wasDisconnectedRef.current = true;
+      setStatus('offline');
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.close();
+      }
+    }
+
+    function handleOnline() {
+      if (isUnmounted) return;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      backoffRef.current = INITIAL_BACKOFF_MS;
+      connect();
+    }
+
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('online', handleOnline);
 
     connect();
 
     return () => {
       isUnmounted = true;
       setStatus('closed');
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('online', handleOnline);
       if (reconnectTimer) clearTimeout(reconnectTimer);
+      if (catchupTimerRef.current) clearTimeout(catchupTimerRef.current);
       if (ws) {
         ws.onclose = null;
         ws.close();
@@ -93,5 +165,15 @@ export function useMatchSocket(matchId = 'demo', initialSince = 0) {
     };
   }, [matchId, initialSince]);
 
-  return { balls, status, lastSeq };
+  const isDisconnected = status === 'offline' || status === 'reconnecting';
+
+  return {
+    balls,
+    status,
+    lastSeq,
+    isDisconnected,
+    catchingUp,
+    missedCount,
+    wsError,
+  };
 }

@@ -1,0 +1,150 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AuthModal } from './components/AuthModal.jsx';
+import { BallFeed } from './components/BallFeed.jsx';
+import { OfflineBanner } from './components/OfflineBanner.jsx';
+import { Scoreboard } from './components/Scoreboard.jsx';
+import { useMatchSocket } from './hooks/useMatchSocket.js';
+import { computeScorecard } from './utils/scorecard.js';
+
+const AUTH_STORAGE_KEY = 'krikbuzz_auth';
+
+function loadStoredAuth() {
+  try {
+    const raw = localStorage.getItem(AUTH_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export default function App() {
+  const [auth, setAuth] = useState(loadStoredAuth);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [match, setMatch] = useState(null);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [fetchError, setFetchError] = useState('');
+
+  const {
+    balls,
+    status,
+    isDisconnected,
+    catchingUp,
+    missedCount,
+  } = useMatchSocket('demo', 0);
+
+  const loadMatchInfo = useCallback(async () => {
+    setInitialLoading(true);
+    setFetchError('');
+    try {
+      const res = await fetch('/api/matches');
+      if (!res.ok) throw new Error('Failed to load match info');
+      const data = await res.json();
+      const demoMatch =
+        data.matches?.find((m) => m.matchId === 'demo') || data.matches?.[0];
+      setMatch(demoMatch || null);
+    } catch {
+      setFetchError('Could not load match data. Check your connection.');
+    } finally {
+      setInitialLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadMatchInfo();
+  }, [loadMatchInfo]);
+
+  const scorecard = useMemo(() => {
+    if (balls.length > 0) return computeScorecard(balls);
+    return match?.scorecard || computeScorecard([]);
+  }, [balls, match]);
+
+  const lastBall = balls.length > 0 ? balls[balls.length - 1] : null;
+
+  function handleAuthSuccess(data) {
+    setAuth(data);
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(data));
+  }
+
+  function handleLogout() {
+    setAuth(null);
+    localStorage.removeItem(AUTH_STORAGE_KEY);
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100">
+      <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-2xl items-center justify-between gap-2 px-3 py-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-500 text-xs font-black text-slate-950">
+              KB
+            </span>
+            <h1 className="text-base font-bold tracking-tight text-white truncate">
+              Krikbuzz Live
+            </h1>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <span
+              className={`hidden sm:inline-block h-2 w-2 rounded-full ${
+                status === 'open' ? 'bg-emerald-400' : 'bg-amber-400'
+              }`}
+              title={`WebSocket: ${status}`}
+            />
+            {auth?.user ? (
+              <div className="flex items-center gap-2">
+                <span className="max-w-[100px] truncate text-xs font-medium text-slate-300">
+                  {auth.user.name}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  aria-label="Log out"
+                  className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                >
+                  Logout
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAuthModalOpen(true)}
+                aria-label="Open login or sign up dialog"
+                className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
+              >
+                Sign In
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-2xl space-y-3 px-3 py-4">
+        <OfflineBanner
+          isDisconnected={isDisconnected}
+          catchingUp={catchingUp}
+          missedCount={missedCount}
+        />
+
+        <Scoreboard
+          match={match}
+          scorecard={scorecard}
+          loading={initialLoading && balls.length === 0}
+          lastBall={lastBall}
+        />
+
+        <BallFeed
+          balls={balls}
+          loading={initialLoading && balls.length === 0 && !fetchError}
+          error={fetchError}
+          onRetry={loadMatchInfo}
+        />
+      </main>
+
+      <AuthModal
+        isOpen={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthSuccess={handleAuthSuccess}
+      />
+    </div>
+  );
+}
