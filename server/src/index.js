@@ -1,21 +1,26 @@
 import http from 'node:http';
+import { createApp } from './app.js';
 import { connectDB } from './config/db.js';
 import { env } from './config/env.js';
-import { createApp } from './app.js';
+import { ensureDemoMatch } from './repositories/matchRepository.js';
 import { seedAdmin } from './services/seedAdmin.js';
+import { startDemoSimulator } from './services/simulator.js';
 
 async function startServer() {
   if (env.mongodbUri) {
     await connectDB(env.mongodbUri);
     console.log('Connected to MongoDB Atlas');
   } else {
-    console.warn('MONGODB_URI not set — running with in-memory user store');
+    console.warn('MONGODB_URI not set — running with in-memory store');
   }
 
   const admin = await seedAdmin();
   if (admin) {
     console.log(`Admin seeded: ${admin.email}`);
   }
+
+  await ensureDemoMatch();
+  startDemoSimulator({ intervalMs: 2500 });
 
   const app = createApp();
   const server = http.createServer(app);
