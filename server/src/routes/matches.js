@@ -1,6 +1,11 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { chatRateLimiter } from '../middleware/rateLimit.js';
 import { VALID_BUCKETS } from '../models/Prediction.js';
+import {
+  createChatMessage,
+  getRecentChatMessages,
+} from '../repositories/chatRepository.js';
 import {
   findMatchById,
   getBallsSince,
@@ -11,8 +16,9 @@ import {
   findPredictionsByUser,
   getLeaderboard,
 } from '../repositories/predictionRepository.js';
+import { moderateMessage } from '../services/moderation.js';
 import { computeScorecard } from '../services/scorecard.js';
-import { generateNextBall } from '../services/simulator.js';
+import { generateNextBall, matchEvents } from '../services/simulator.js';
 
 const router = Router();
 
@@ -123,8 +129,50 @@ router.post('/:id/predictions', requireAuth, async (req, res) => {
   }
 });
 
-router.post('/:id/chat', requireAuth, (req, res) => {
-  return res.status(201).json({ ok: true, matchId: req.params.id, userId: req.user.id });
+// Public: get recent chat messages for a match
+router.get('/:id/chat', async (req, res) => {
+  try {
+    const messages = await getRecentChatMessages(req.params.id, 50);
+    return res.status(200).json({ messages });
+  } catch {
+    return res.status(500).json({ error: 'Failed to fetch chat messages' });
+  }
+});
+
+// Protected: post chat message (rate-limited: 5 req / 10s, moderated)
+router.post('/:id/chat', requireAuth, chatRateLimiter, async (req, res) => {
+  try {
+    const matchId = req.params.id;
+    const rawText = req.body?.text;
+
+    if (typeof rawText !== 'string') {
+      return res.status(400).json({ error: 'Message text is required' });
+    }
+
+    const trimmed = rawText.trim();
+    if (trimmed.length === 0 || trimmed.length > 300) {
+      return res.status(400).json({
+        error: 'Message must be between 1 and 300 characters',
+      });
+    }
+
+    const moderation = await moderateMessage(trimmed);
+    if (!moderation.allowed) {
+      return res.status(422).json({ error: moderation.reason });
+    }
+
+    const message = await createChatMessage({
+      matchId,
+      userId: req.user.id,
+      userName: req.user.name,
+      text: trimmed,
+    });
+
+    matchEvents.emit('chat', message);
+    return res.status(201).json({ message });
+  } catch {
+    return res.status(500).json({ error: 'Failed to send chat message' });
+  }
 });
 
 router.post('/:id/ask', requireAuth, (req, res) => {

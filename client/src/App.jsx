@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AuthModal } from './components/AuthModal.jsx';
 import { BallFeed } from './components/BallFeed.jsx';
+import { ChatPanel } from './components/ChatPanel.jsx';
 import { Leaderboard } from './components/Leaderboard.jsx';
 import { OfflineBanner } from './components/OfflineBanner.jsx';
 import { PredictionPanel } from './components/PredictionPanel.jsx';
@@ -33,6 +34,7 @@ export default function App() {
     catchingUp,
     missedCount,
     liveLeaderboard,
+    liveChatMessages,
   } = useMatchSocket('demo', 0);
 
   const loadMatchInfo = useCallback(async () => {
@@ -143,6 +145,12 @@ export default function App() {
         />
 
         <Leaderboard liveLeaderboard={liveLeaderboard} />
+
+        <ChatPanel
+          liveChatMessages={liveChatMessages}
+          auth={auth}
+          onRequireAuth={() => setAuthModalOpen(true)}
+        />
 
         <BallFeed
           balls={balls}

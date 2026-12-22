@@ -63,8 +63,21 @@ export function attachWebSocketServer(
     }
   }
 
+  function onChatMessage(message) {
+    const subscribers = clientsByMatch.get(message.matchId);
+    if (!subscribers) return;
+
+    const payload = JSON.stringify({ type: 'chat', ...message });
+    for (const clientState of subscribers) {
+      if (clientState.ws.readyState === WebSocket.OPEN) {
+        clientState.ws.send(payload);
+      }
+    }
+  }
+
   matchEvents.on('ball', onBallEmitted);
   matchEvents.on('leaderboard', onLeaderboardUpdated);
+  matchEvents.on('chat', onChatMessage);
 
   wss.on('connection', async (ws, req) => {
     const url = new URL(req.url || '/ws', 'http://localhost');
@@ -130,6 +143,7 @@ export function attachWebSocketServer(
     clearInterval(heartbeatTimer);
     matchEvents.off('ball', onBallEmitted);
     matchEvents.off('leaderboard', onLeaderboardUpdated);
+    matchEvents.off('chat', onChatMessage);
   });
 
   return wss;
