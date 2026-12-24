@@ -44,6 +44,27 @@ router.get('/', async (_req, res) => {
   }
 });
 
+// Public: get single match metadata with live scorecard and win estimate
+router.get('/:id', async (req, res) => {
+  try {
+    const match = await findMatchById(req.params.id);
+    if (!match) {
+      return res.status(404).json({ error: 'Match not found' });
+    }
+    const balls = await getBallsSince(match.matchId, 0);
+    return res.status(200).json({
+      match: {
+        ...match,
+        scorecard: computeScorecard(balls),
+        winProbability: computeWinProbability(balls),
+        totalBalls: balls.length,
+      },
+    });
+  } catch {
+    return res.status(500).json({ error: 'Failed to fetch match' });
+  }
+});
+
 // Public: get balls after seq > since, sorted ascending by seq
 router.get('/:id/balls', async (req, res) => {
   try {
