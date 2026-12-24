@@ -59,13 +59,13 @@ describe('Phase 5: Predictions & Leaderboard', () => {
     const first = await request(app)
       .post('/api/matches/demo/predictions')
       .set('Authorization', `Bearer ${token}`)
-      .send({ innings: 1, over: 2, bucket: '6-10' });
+      .send({ innings: 1, over: 1, bucket: '6-10' });
     expect(first.status).toBe(201);
 
     const second = await request(app)
       .post('/api/matches/demo/predictions')
       .set('Authorization', `Bearer ${token}`)
-      .send({ innings: 1, over: 2, bucket: '11+' });
+      .send({ innings: 1, over: 1, bucket: '11+' });
     expect(second.status).toBe(409);
   });
 

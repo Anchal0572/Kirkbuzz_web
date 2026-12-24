@@ -173,6 +173,41 @@ export function isMatchCycleComplete(cycleBalls) {
   return inn2Legal >= 120 || inn2Wickets >= 10 || inn2Runs >= inn1Runs + 1;
 }
 
+/**
+ * Computes the EXACT next over that has not started yet for a match cycle:
+ * - Before any ball: { cycle: 1, innings: 1, over: 1 }
+ * - After cycle finishes (innings 2 done): { cycle: lastCycle + 1, innings: 1, over: 1 }
+ * - After innings 1 ends (120 legal balls or 10 wickets): { cycle: lastCycle, innings: 2, over: 1 }
+ * - Otherwise: { cycle: lastCycle, innings: lastInnings, over: currentStartedOver + 1 }
+ */
+export function getNextPredictableOver(cycleBalls) {
+  if (!Array.isArray(cycleBalls) || cycleBalls.length === 0) {
+    return { cycle: 1, innings: 1, over: 1 };
+  }
+
+  const last = cycleBalls[cycleBalls.length - 1];
+  const lastCycle = last.cycle || 1;
+
+  if (isMatchCycleComplete(cycleBalls)) {
+    return { cycle: lastCycle + 1, innings: 1, over: 1 };
+  }
+
+  const inn1Balls = cycleBalls.filter((b) => b.innings === 1);
+  if (last.innings === 1) {
+    const inn1Legal = inn1Balls.filter((b) => b.isLegal).length;
+    const inn1Wickets = inn1Balls.filter((b) => b.isWicket).length;
+    if (inn1Legal >= 120 || inn1Wickets >= 10) {
+      return { cycle: lastCycle, innings: 2, over: 1 };
+    }
+    const maxOver = inn1Balls.reduce((m, b) => (b.over > m ? b.over : m), 1);
+    return { cycle: lastCycle, innings: 1, over: maxOver + 1 };
+  }
+
+  const inn2Balls = cycleBalls.filter((b) => b.innings === 2);
+  const maxOver2 = inn2Balls.reduce((m, b) => (b.over > m ? b.over : m), 1);
+  return { cycle: lastCycle, innings: 2, over: maxOver2 + 1 };
+}
+
 async function generateNextBallInternal(matchId, overrideOutcome) {
   if (matchId === 'demo') {
     await ensureDemoMatch();

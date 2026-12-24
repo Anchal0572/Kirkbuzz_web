@@ -20,7 +20,12 @@ import {
 import { moderateMessage } from '../services/moderation.js';
 import { askMatchQuestion } from '../services/askMatch.js';
 import { computeScorecard } from '../services/scorecard.js';
-import { generateNextBall, isMatchCycleComplete, matchEvents } from '../services/simulator.js';
+import {
+  generateNextBall,
+  getNextPredictableOver,
+  isMatchCycleComplete,
+  matchEvents,
+} from '../services/simulator.js';
 import { computeWinProbability } from '../services/winPredictor.js';
 
 const router = Router();
@@ -124,19 +129,20 @@ router.post('/:id/predictions', requireAuth, async (req, res) => {
       });
     }
 
+    const match = await findMatchById(matchId);
+    if (!match) {
+      return res.status(404).json({ error: 'Match not found' });
+    }
+
     const rawCycleBalls = await getCurrentCycleBalls(matchId);
-    const lastCycle = rawCycleBalls.length > 0 ? rawCycleBalls[rawCycleBalls.length - 1].cycle || 1 : 1;
-    const cycleEnded = isMatchCycleComplete(rawCycleBalls);
-    const currentCycle = cycleEnded ? lastCycle + 1 : lastCycle;
-    const balls = cycleEnded ? [] : rawCycleBalls;
-    const isLocked = balls.some(
-      (b) => b.innings > innings || (b.innings === innings && b.over >= over)
-    );
-    if (isLocked) {
+    const nextOpen = getNextPredictableOver(rawCycleBalls);
+    if (innings !== nextOpen.innings || over !== nextOpen.over) {
       return res.status(403).json({
-        error: `Over ${over} of innings ${innings} is already locked`,
+        error: `Only the next unstarted over is allowed (Innings ${nextOpen.innings}, Over ${nextOpen.over})`,
       });
     }
+
+    const currentCycle = nextOpen.cycle;
 
     const prediction = await createPrediction({
       userId: req.user.id,
