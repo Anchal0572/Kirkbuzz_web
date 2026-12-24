@@ -1,4 +1,11 @@
-export function Scoreboard({ match, scorecard, winProbability, loading, lastBall }) {
+export function Scoreboard({
+  match,
+  scorecard,
+  winProbability,
+  loading,
+  lastBall,
+  recentBalls = [],
+}) {
   if (loading) {
     return (
       <section
@@ -86,6 +93,41 @@ export function Scoreboard({ match, scorecard, winProbability, loading, lastBall
               style={{ width: `${winProbability.battingTeamPct}%` }}
             />
           </div>
+        </div>
+      )}
+
+      {recentBalls.length > 0 && (
+        <div
+          aria-label="Recent deliveries"
+          className="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center gap-1.5 overflow-x-auto"
+        >
+          <span className="shrink-0 text-[11px] text-slate-500 mr-1">Last 6:</span>
+          {recentBalls.slice(-6).map((b) => {
+            const label = b.isWicket
+              ? 'W'
+              : !b.isLegal
+                ? b.extraType === 'noball'
+                  ? 'NB'
+                  : 'WD'
+                : String(b.runs);
+            const cls = b.isWicket
+              ? 'bg-rose-600 text-white'
+              : !b.isLegal
+                ? 'bg-amber-600/80 text-amber-50'
+                : b.runs === 6
+                  ? 'bg-emerald-500 text-slate-950'
+                  : b.runs === 4
+                    ? 'bg-sky-500 text-slate-950'
+                    : 'bg-slate-800 text-slate-200';
+            return (
+              <span
+                key={`${b.matchId}-${b.seq}`}
+                className={`shrink-0 h-6 min-w-6 px-1.5 rounded-full text-[11px] font-bold flex items-center justify-center ${cls}`}
+              >
+                {label}
+              </span>
+            );
+          })}
         </div>
       )}
 

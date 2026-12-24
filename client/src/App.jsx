@@ -226,6 +226,7 @@ export default function App() {
             winProbability={winProbability}
             loading={initialLoading && balls.length === 0}
             lastBall={lastBall}
+            recentBalls={balls}
           />
 
         {inningsSummary && (
