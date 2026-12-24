@@ -72,7 +72,7 @@ flowchart LR
 | `GEMINI_API_KEY` | Google AI Studio Gemini API key (primary LLM) |
 | `GEMINI_MODEL` | Gemini model name (default `gemini-3.5-flash-lite`) |
 | `GROQ_API_KEY` | Groq API key (fallback LLM) |
-| `GROQ_MODEL` | Groq model name (default `llama-3.3-70b-versatile`) |
+| `GROQ_MODEL` | Groq model name (default `openai/gpt-oss-120b`) |
 | `CLIENT_ORIGIN` | Allowed CORS origin for local dev (`http://localhost:5173`) |
 | `VAPID_PUBLIC_KEY` | Web Push public key (`npx web-push generate-vapid-keys`) |
 | `VAPID_PRIVATE_KEY` | Web Push private key |
