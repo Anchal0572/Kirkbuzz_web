@@ -32,3 +32,32 @@ export function chatRateLimiter(req, res, next) {
   userRequests.set(userId, recent);
   return next();
 }
+
+const LOGIN_WINDOW_MS = 60_000;
+const LOGIN_MAX_REQUESTS = 10;
+const loginRequestsByIp = new Map(); // ip -> number[]
+
+export function resetLoginRateLimit() {
+  loginRequestsByIp.clear();
+}
+
+/**
+ * Per-IP sliding window rate limiter for login attempts (10 req / 60s).
+ */
+export function loginRateLimiter(req, res, next) {
+  const key = req.ip || req.socket?.remoteAddress || 'unknown';
+  const now = Date.now();
+  const cutoff = now - LOGIN_WINDOW_MS;
+  const recent = (loginRequestsByIp.get(key) || []).filter((ts) => ts > cutoff);
+
+  if (recent.length >= LOGIN_MAX_REQUESTS) {
+    loginRequestsByIp.set(key, recent);
+    return res.status(429).json({
+      error: 'Too many login attempts. Please wait a minute and try again.',
+    });
+  }
+
+  recent.push(now);
+  loginRequestsByIp.set(key, recent);
+  return next();
+}

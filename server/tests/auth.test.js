@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
+import { resetLoginRateLimit } from '../src/middleware/rateLimit.js';
 import { findUserByEmail, resetMemoryUsers } from '../src/repositories/userRepository.js';
 import { seedAdmin } from '../src/services/seedAdmin.js';
 
@@ -9,6 +10,7 @@ const app = createApp();
 describe('Phase 1: Health, Auth, JWT Middleware & Roles', () => {
   beforeEach(() => {
     resetMemoryUsers();
+    resetLoginRateLimit();
   });
 
   describe('GET /api/health', () => {

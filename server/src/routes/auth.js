@@ -3,10 +3,12 @@ import { Router } from 'express';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 import { requireAuth } from '../middleware/auth.js';
+import { loginRateLimiter } from '../middleware/rateLimit.js';
 import { sanitizeUser } from '../models/User.js';
 import { createUser, findUserByEmail } from '../repositories/userRepository.js';
 
 const router = Router();
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 router.get('/me', requireAuth, (req, res) => {
   return res.status(200).json({ user: req.user });
@@ -40,7 +42,20 @@ router.post('/signup', async (req, res) => {
       return res.status(400).json({ error: 'name, email, and password are required' });
     }
 
+    const trimmedName = name.trim();
+    if (trimmedName.length < 2 || trimmedName.length > 60) {
+      return res.status(400).json({ error: 'Name must be between 2 and 60 characters' });
+    }
+
     const normalizedEmail = email.trim().toLowerCase();
+    if (!EMAIL_REGEX.test(normalizedEmail)) {
+      return res.status(400).json({ error: 'Please provide a valid email address' });
+    }
+
+    if (password.length < 8) {
+      return res.status(400).json({ error: 'Password must be at least 8 characters' });
+    }
+
     const existing = await findUserByEmail(normalizedEmail);
     if (existing) {
       return res.status(409).json({ error: 'Email already registered' });
@@ -69,7 +84,7 @@ router.post('/signup', async (req, res) => {
   }
 });
 
-router.post('/login', async (req, res) => {
+router.post('/login', loginRateLimiter, async (req, res) => {
   try {
     const { email, password } = req.body || {};
 

@@ -7,6 +7,15 @@ const rootEnvPath = path.resolve(__dirname, '../../../.env');
 
 dotenv.config({ path: rootEnvPath });
 
+export function validateProductionEnv({
+  nodeEnv = process.env.NODE_ENV || 'development',
+  rawJwtSecret = process.env.JWT_SECRET || '',
+} = {}) {
+  if (nodeEnv === 'production' && !String(rawJwtSecret).trim()) {
+    throw new Error('JWT_SECRET must be set in production');
+  }
+}
+
 export const env = {
   port: Number(process.env.PORT) || 5000,
   nodeEnv: process.env.NODE_ENV || 'development',
