@@ -11,6 +11,42 @@ export function AskMatchPanel({ auth, onRequireAuth, onAuthExpired }) {
   const [answer, setAnswer] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [listening, setListening] = useState(false);
+
+  function handleVoiceAsk() {
+    const SpeechRec =
+      typeof window !== 'undefined' &&
+      (window.SpeechRecognition || window.webkitSpeechRecognition);
+
+    if (!SpeechRec) {
+      setError('Voice input is not supported in this browser. Please type your question.');
+      return;
+    }
+
+    setError('');
+    const recognition = new SpeechRec();
+    recognition.lang = 'en-IN';
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = () => setListening(true);
+    recognition.onend = () => setListening(false);
+    recognition.onerror = () => {
+      setListening(false);
+      setError('Could not capture voice. Please try typing your question.');
+    };
+    recognition.onresult = (event) => {
+      const transcript = event.results?.[0]?.[0]?.transcript || '';
+      if (transcript) setQuestion(transcript);
+    };
+
+    try {
+      recognition.start();
+    } catch {
+      setListening(false);
+      setError('Voice input failed to start.');
+    }
+  }
 
   async function handleAsk(e) {
     e.preventDefault();
@@ -94,6 +130,19 @@ export function AskMatchPanel({ auth, onRequireAuth, onAuthExpired }) {
               placeholder="last over me kitne run bane?"
               className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder:text-slate-500"
             />
+            <button
+              type="button"
+              onClick={handleVoiceAsk}
+              aria-label={listening ? 'Listening for voice question' : 'Ask with voice'}
+              aria-pressed={listening}
+              className={`shrink-0 rounded-lg border px-2.5 py-2 text-xs font-semibold ${
+                listening
+                  ? 'border-rose-400 bg-rose-500/20 text-rose-200 animate-pulse'
+                  : 'border-slate-700 bg-slate-950 text-slate-200 hover:border-emerald-500/60'
+              }`}
+            >
+              {listening ? 'Mic...' : 'Mic'}
+            </button>
             <button
               type="submit"
               disabled={loading}
