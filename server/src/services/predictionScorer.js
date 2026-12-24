@@ -1,4 +1,4 @@
-import { getBallsSince } from '../repositories/matchRepository.js';
+import { getBallsForCycle } from '../repositories/matchRepository.js';
 import {
   findPendingPredictions,
   getLeaderboard,
@@ -55,10 +55,16 @@ export async function scorePendingOvers(matchId = 'demo') {
   const pending = await findPendingPredictions(matchId);
   if (pending.length === 0) return { scoredCount: 0, leaderboard: null };
 
-  const balls = await getBallsSince(matchId, 0);
+  const ballsByCycle = new Map();
   let scoredCount = 0;
 
   for (const pred of pending) {
+    const cycle = pred.cycle || 1;
+    if (!ballsByCycle.has(cycle)) {
+      ballsByCycle.set(cycle, await getBallsForCycle(matchId, cycle));
+    }
+    const balls = ballsByCycle.get(cycle);
+
     if (!isOverCompleted(balls, pred.innings, pred.over)) {
       continue;
     }

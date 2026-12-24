@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { env } from './config/env.js';
-import { getBallsSince, getLastBall } from './repositories/matchRepository.js';
+import { countBalls, getLastBall } from './repositories/matchRepository.js';
 import { countScoredPredictions } from './repositories/predictionRepository.js';
 import authRoutes from './routes/auth.js';
 import matchRoutes from './routes/matches.js';
@@ -27,8 +27,8 @@ export function createApp() {
 
   app.get('/api/debug', async (_req, res) => {
     try {
-      const [balls, lastBall, predictionsScored] = await Promise.all([
-        getBallsSince('demo', 0),
+      const [totalBalls, lastBall, predictionsScored] = await Promise.all([
+        countBalls('demo'),
         getLastBall('demo'),
         countScoredPredictions(),
       ]);
@@ -37,7 +37,7 @@ export function createApp() {
         : null;
 
       return res.status(200).json({
-        totalBalls: balls.length,
+        totalBalls,
         wsClients: getConnectedClientCount(),
         secondsSinceLastBall,
         llmCalls: getAiStats(),

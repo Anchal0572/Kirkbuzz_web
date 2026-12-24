@@ -16,6 +16,7 @@ export async function createPrediction({
   userId,
   userName = 'Fan',
   matchId,
+  cycle = 1,
   innings,
   over,
   bucket,
@@ -25,6 +26,7 @@ export async function createPrediction({
       userId: String(userId),
       userName,
       matchId,
+      cycle,
       innings,
       over,
       bucket,
@@ -38,6 +40,7 @@ export async function createPrediction({
     if (
       existing.userId === String(userId) &&
       existing.matchId === matchId &&
+      (existing.cycle || 1) === cycle &&
       existing.innings === innings &&
       existing.over === over
     ) {
@@ -52,6 +55,7 @@ export async function createPrediction({
     userId: String(userId),
     userName,
     matchId,
+    cycle,
     innings,
     over,
     bucket,

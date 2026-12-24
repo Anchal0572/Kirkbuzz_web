@@ -11,6 +11,12 @@ const ballSchema = new mongoose.Schema(
       type: Number,
       required: true,
     },
+    cycle: {
+      type: Number,
+      required: true,
+      default: 1,
+      min: 1,
+    },
     innings: {
       type: Number,
       required: true,
@@ -69,6 +75,9 @@ const ballSchema = new mongoose.Schema(
 
 // Enforce unique sequence number per match so balls never duplicate or repeat.
 ballSchema.index({ matchId: 1, seq: 1 }, { unique: true });
+// Fast current-cycle replay and over/innings queries.
+ballSchema.index({ matchId: 1, cycle: 1, seq: 1 });
+ballSchema.index({ matchId: 1, cycle: 1, innings: 1, over: 1 });
 
 ballSchema.set('toJSON', {
   transform(_doc, ret) {

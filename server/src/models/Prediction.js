@@ -18,6 +18,12 @@ const predictionSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    cycle: {
+      type: Number,
+      required: true,
+      default: 1,
+      min: 1,
+    },
     innings: {
       type: Number,
       required: true,
@@ -50,9 +56,9 @@ const predictionSchema = new mongoose.Schema(
   }
 );
 
-// One prediction per user per (matchId, innings, over)
+// One prediction per user per (matchId, cycle, innings, over)
 predictionSchema.index(
-  { userId: 1, matchId: 1, innings: 1, over: 1 },
+  { userId: 1, matchId: 1, cycle: 1, innings: 1, over: 1 },
   { unique: true }
 );
 
