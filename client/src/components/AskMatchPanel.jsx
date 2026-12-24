@@ -1,5 +1,11 @@
 import { useState } from 'react';
 
+const QUICK_QUESTIONS = [
+  'last over me kitne run bane?',
+  'top scorer kaun hai?',
+  'current run rate kya hai?',
+];
+
 export function AskMatchPanel({ auth, onRequireAuth, onAuthExpired }) {
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState('');
@@ -96,6 +102,18 @@ export function AskMatchPanel({ auth, onRequireAuth, onAuthExpired }) {
             >
               {loading ? '...' : 'Ask'}
             </button>
+          </div>
+          <div className="flex flex-wrap gap-1.5 pt-1" role="group" aria-label="Quick match questions">
+            {QUICK_QUESTIONS.map((q) => (
+              <button
+                key={q}
+                type="button"
+                onClick={() => setQuestion(q)}
+                className="rounded-full border border-slate-700 bg-slate-950 px-2.5 py-1 text-[11px] text-slate-300 hover:border-emerald-500/60 hover:text-emerald-200"
+              >
+                {q}
+              </button>
+            ))}
           </div>
         </form>
       )}
