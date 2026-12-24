@@ -179,6 +179,10 @@ router.get('/:id/chat', async (req, res) => {
 router.post('/:id/chat', requireAuth, chatRateLimiter, async (req, res) => {
   try {
     const matchId = req.params.id;
+    const match = await findMatchById(matchId);
+    if (!match) {
+      return res.status(404).json({ error: 'Match not found' });
+    }
     const rawText = req.body?.text;
 
     if (typeof rawText !== 'string') {
