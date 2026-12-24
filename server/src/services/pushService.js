@@ -1,11 +1,17 @@
 import { createRequire } from 'node:module';
+import mongoose from 'mongoose';
 import { env } from '../config/env.js';
+import { PushSubscription } from '../models/PushSubscription.js';
 
 const require = createRequire(import.meta.url);
 const webpush = require('web-push');
 
 let vapidKeys = null;
-const subscriptions = new Map(); // endpoint -> subscription
+const memorySubscriptions = new Map(); // endpoint -> subscription
+
+function isDbConnected() {
+  return mongoose.connection.readyState === 1;
+}
 
 function ensureVapidConfigured() {
   if (vapidKeys) return vapidKeys;
@@ -31,24 +37,52 @@ export function getVapidPublicKey() {
   return ensureVapidConfigured().publicKey;
 }
 
-export function saveSubscription(sub) {
-  if (!sub || !sub.endpoint || !sub.keys?.p256dh || !sub.keys?.auth) {
-    return false;
-  }
-  subscriptions.set(sub.endpoint, sub);
-  return true;
+export function resetPushSubscriptions() {
+  memorySubscriptions.clear();
 }
 
 export function getSubscriptionCount() {
-  return subscriptions.size;
+  return memorySubscriptions.size;
 }
 
-export function resetPushSubscriptions() {
-  subscriptions.clear();
+export async function saveSubscription(sub) {
+  if (!sub || !sub.endpoint || !sub.keys?.p256dh || !sub.keys?.auth) {
+    return false;
+  }
+
+  if (isDbConnected()) {
+    await PushSubscription.findOneAndUpdate(
+      { endpoint: sub.endpoint },
+      { $set: { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } } },
+      { upsert: true, new: true }
+    );
+    return true;
+  }
+
+  memorySubscriptions.set(sub.endpoint, sub);
+  return true;
+}
+
+async function listSubscriptions() {
+  if (isDbConnected()) {
+    return PushSubscription.find().lean();
+  }
+  return Array.from(memorySubscriptions.values());
+}
+
+async function deleteSubscription(endpoint) {
+  if (isDbConnected()) {
+    await PushSubscription.deleteOne({ endpoint });
+    return;
+  }
+  memorySubscriptions.delete(endpoint);
 }
 
 export async function sendWicketNotification(ball, sendFn = webpush.sendNotification) {
-  if (!ball?.isWicket || subscriptions.size === 0) return 0;
+  if (!ball?.isWicket) return 0;
+
+  const subs = await listSubscriptions();
+  if (subs.length === 0) return 0;
 
   ensureVapidConfigured();
   const payload = JSON.stringify({
@@ -59,13 +93,13 @@ export async function sendWicketNotification(ball, sendFn = webpush.sendNotifica
   });
 
   let sent = 0;
-  for (const [endpoint, sub] of subscriptions.entries()) {
+  for (const sub of subs) {
     try {
       await sendFn(sub, payload);
       sent += 1;
     } catch (err) {
       if (err?.statusCode === 404 || err?.statusCode === 410) {
-        subscriptions.delete(endpoint);
+        await deleteSubscription(sub.endpoint);
       }
     }
   }
