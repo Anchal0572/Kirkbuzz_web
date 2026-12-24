@@ -155,3 +155,39 @@
 ### Kya Test Nahi Kar Saka?
 - Real assistive technology (NVDA / VoiceOver) audio testing — DOM attributes (`role="status"`, `aria-live`, `sr-only`, `aria-modal`) verify kiye hain.
 - Live **Render** deployment URL & **100,000 real concurrent sockets** load test (humne local 50-client / 30,000-ball load test chalaya hai).
+
+---
+
+## Phase 6: Bonus (Voice Ask, Offline PWA, DB Push Subs & Redis Pub/Sub Bus)
+
+### Kya Change Kiya Aur Kyun?
+1. **Voice Ask (`AskMatchPanel.jsx`):**
+   - Web Speech API (`SpeechRecognition || webkitSpeechRecognition`, `lang: 'en-IN'`) se **Mic** button add kiya.
+   - Browser support na hone par clear fallback message dikhata hai (`"Voice input is not supported in this browser. Please type your question."`).
+
+2. **Offline PWA (`icon-192.svg`, `icon-512.svg`, `manifest.webmanifest`, `sw.js`):**
+   - Crisp `KB` app icons add kiye, installable manifest update kiya (`scope`, `description`, `icons`), aur `sw.js` (`krikbuzz-shell-v2`) mein icons + app shell + last `/api/matches` scorecard caching add kiya.
+
+3. **DB-Persisted Web Push (`PushSubscription.js`, `pushService.js`, `routes/push.js`):**
+   - Push subscriptions ab MongoDB `PushSubscription` collection mein persist hoti hain (server restart par lost nahi hotin), aur expired (`404`/`410`) subscriptions auto-delete hoti hain. Fixed VAPID keys env vars (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`) se read hoti hain.
+
+4. **Optional Redis Pub/Sub Event Bus & Simulator Leader Lock (`eventBus.js`, `.env.example`, `phase6Bonus.test.js`):**
+   - `REDIS_URL` optional hai — bina `REDIS_URL` ke app pehle ki tarah single-instance mode mein chalta hai.
+   - `createEventBus()` adapter attach hone par `ball`, `chat`, aur `leaderboard` events multiple instances mein share hote hain (`originId === instanceId` check se duplicate local emit avoid hota hai).
+   - `tryAcquireSimulatorLock()` ensure karta hai ki multiple instances mein se **sirf ek hi instance** simulator chalaye.
+   - `phase6Bonus.test.js` 2-instance pub/sub + leader lock + offline mode + push subscription cleanup sab test karta hai.
+
+### 3 Interview Questions & Answers
+
+**Q1. Multiple server instances chalane par demo simulator duplicate balls kyun nahi banata?**  
+**Ans:** `eventBus.tryAcquireSimulatorLock()` ek distributed lock (`SET NX PX` style) acquire karta hai. Sirf lock holder instance hi simulator start karta hai; baaki instances sirf pub/sub se events sun kar apne WS clients ko broadcast karte hain.
+
+**Q2. Pub/Sub mein jab Instance A ek ball publish karta hai, toh woh khud usko do baar emit kyun nahi karta?**  
+**Ans:** Har message ke saath `originId` (`instanceId`) jaata hai. Subscribe handler mein `if (originId === instanceId) return;` check se self-echo ignore ho jaata hai.
+
+**Q3. Web Speech API sabhi browsers mein available nahi hoti — aapne kaise handle kiya?**  
+**Ans:** Feature detection (`window.SpeechRecognition || window.webkitSpeechRecognition`) karke unsupported browsers par graceful error/fallback message dikhate hain taaki user typing se continue kar sake.
+
+### Kya Test Nahi Kar Saka?
+- **Real phone Web Push notification** (HTTPS deployed URL + real Android/iOS device + fixed VAPID keys required).
+- **Real external Redis server** (is workspace mein Redis installed/running nahi hai; 2-instance pub/sub + leader lock test in-memory Redis-compatible broker adapter par chala hai).
