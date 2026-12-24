@@ -1,10 +1,39 @@
 # Krikbuzz Live
 
-A real-time, mobile-first cricket match centre with AI commentary, fact-verified match Q&A, over predictions, live leaderboard, moderated fan chat, and offline-ready PWA support.
+A real-time, mobile-first cricket match centre with AI commentary, intent-verified match Q&A, over predictions, live leaderboard, moderated fan chat, and offline-ready PWA support.
 
 ## Live Link
-- **Production URL (Render):** `https://<your-render-service>.onrender.com` *(replace after deploying to Render)*
+- **Production URL (Render):** `https://<your-render-service>.onrender.com` *(replace after deploying via `render.yaml`)*
 - **GitHub Repo:** https://github.com/Anchal0572/Kirkbuzz_web
+
+## Test Logins (Demo Only — Used Nowhere Else)
+> These are demo-only accounts intended solely for testing this competition app. Do **not** reuse these passwords anywhere else.
+
+| Role | Email | Password |
+|---|---|---|
+| Demo Fan | `fan-demo@krikbuzz.live` | `KrikFanDemo#2026` *(sign up once if DB is fresh)* |
+| Demo Admin | Set `ADMIN_EMAIL` in `.env` (e.g. `admin-demo@krikbuzz.live`) | Set `ADMIN_PASSWORD` in `.env` (e.g. `KrikAdminDemo#2026`) |
+
+---
+
+## Feature Status Table
+
+| Feature | Status | Notes |
+|---|---|---|
+| Health check (`GET /api/health`) | Done | Returns `{"status":"ok"}` |
+| Auth (signup/login, Bearer JWT, roles) | Done | `bcrypt`, email/password/name validation, login rate limit (`429`), prod `JWT_SECRET` guard |
+| Live Demo Match (`demo`, 2.5s simulator) | Done | Match cycles (2 innings), target chase end, strike rotation, per-match queue |
+| Bounded Replay (`GET /balls`, `WS /ws`) | Done | `since=0` → current cycle; `since>0` → gapless/deduped `seq > since` |
+| Mobile-first Dark UI (`360px`) | Done | Focus trap + `Escape` in auth modal, wicket-only screen reader announcements |
+| Over Predictions & Leaderboard | Done | Strict next unstarted over (`403` otherwise), `10/3/0` idempotent scoring, live WS updates |
+| Fan Chat & Moderation | Done | `5 req / 10s` (`429`), whole-word + spaced-letter EN/Hinglish list + Gemini (`422`) |
+| Ask The Match (AI) | Done | LLM maps `{intent, player}` only; code computes every answer from DB balls |
+| 3-Style AI Commentary | Done | Instant templates, background batches, `429` backoff, contradiction guard |
+| Persisted Innings Summary | Done | Exactly 3 fact-verified highlights saved & served via `GET /api/matches/:id/summary` |
+| Win Probability Estimate | Done | Labelled `"estimate"`, clamped `1–99`, zero-division safe |
+| Debug Page (`/debug`, `GET /api/debug`) | Done | Uses `countBalls()`, no secrets or user data |
+| Web Push Wicket Alerts + Offline SW | Done | Permission asked only on button click; caches shell & last scorecard |
+| GitHub Actions CI + Render Blueprint | Done | `.github/workflows/ci.yml` & `render.yaml` |
 
 ---
 
@@ -15,68 +44,29 @@ All balls are permanently stored in the database with an ever-increasing `seq` a
 
 ---
 
-## Architecture Diagram
-
-```mermaid
-flowchart LR
-  U["Browser / Mobile PWA (React + Vite + Tailwind)"] -->|REST /api/*| E["Express Server (server/src/app.js)"]
-  U <-->|WebSocket /ws?matchId=demo&since=seq| WS["ws Server (matchSocket.js)"]
-  E --> SIM["2.5s Demo Simulator (simulator.js)"]
-  SIM -->|1. Save first| DB["MongoDB Atlas (Mongoose)"]
-  SIM -->|2. Emit event| WS
-  SIM -->|Background batch| AI["Centralized AI Gateway (server/utils/ai.js)"]
-  E --> MOD["Chat Moderation (Local + AI)"]
-  E --> ASK["Ask The Match (Facts + Number Verifier)"]
-  MOD --> AI
-  ASK --> AI
-  AI --> G["Gemini (Primary)"]
-  AI -.->|Fallback| GR["Groq (Backup)"]
-  SIM -->|On wicket| WP["Web Push (VAPID)"]
-```
-
----
-
 ## API Contract
 
-| Method & Path | Auth | Purpose |
+| Method & Path | Auth | Status Codes |
 |---|---|---|
-| `GET /api/health` | Public | Returns `{"status":"ok"}` |
-| `POST /api/auth/signup` | Public | `{email,password,name}` → `201 {"token","user"}` (always forces `role: "fan"`) |
-| `POST /api/auth/login` | Public | `{email,password}` → `200 {"token","user"}` |
-| `GET /api/matches` | Public | Lists matches (`demo` always live) with computed scorecard & win estimate |
-| `GET /api/matches/:id/balls?since=<seq>` | Public | Sorted balls with `seq > since` |
-| `WS /ws?matchId=<id>&since=<seq>` | Public | Replays missed balls then streams live balls (`type: "ball"`), `commentary`, `leaderboard`, `chat`, `innings_summary` |
-| `POST /api/matches/:id/predictions` | Bearer JWT | `{innings,over,bucket}` (`"0-5"`, `"6-10"`, `"11+"`); `403` if over started, `409` if duplicate |
-| `GET /api/matches/:id/predictions/me` | Bearer JWT | Current user's predictions |
-| `GET /api/matches/:id/leaderboard` | Public | Ranked leaderboard (exact=10, adjacent=3, else=0; idempotent scoring) |
-| `GET /api/matches/:id/chat` | Public | Recent 50 chat messages |
-| `POST /api/matches/:id/chat` | Bearer JWT | `{text}` (1–300 chars), rate-limited `5/10s` (`429`), moderated (`422`) |
-| `POST /api/matches/:id/ask` | Bearer JWT | `{question}` → `{"answer"}` (fact-verified; missing data → `"Data me nahi hai"`) |
-| `POST /api/matches/:id/simulate` | Admin JWT | Adds next ball immediately (`401` no/bad token, `403` fan, `200` admin) |
-| `GET /api/debug` | Public | Safe diagnostics: `totalBalls`, `wsClients`, `secondsSinceLastBall`, `llmCalls`, `predictionsScored` |
-| `GET /api/push/vapid-public-key` | Public | Returns VAPID public key |
-| `POST /api/push/subscribe` | Public | Stores Web Push subscription |
-
----
-
-## Environment Variables (`.env.example`)
-
-| Variable | Description |
-|---|---|
-| `PORT` | Server port (default `5000`; auto-set by Render) |
-| `NODE_ENV` | `development` or `production` |
-| `MONGODB_URI` | MongoDB Atlas connection string (optional locally; falls back to in-memory store for tests) |
-| `JWT_SECRET` | Secret key for signing Bearer JWTs |
-| `ADMIN_EMAIL` | Seeded admin account email |
-| `ADMIN_PASSWORD` | Seeded admin account password |
-| `GEMINI_API_KEY` | Google AI Studio Gemini API key (primary LLM) |
-| `GEMINI_MODEL` | Gemini model name (default `gemini-3.5-flash-lite`) |
-| `GROQ_API_KEY` | Groq API key (fallback LLM) |
-| `GROQ_MODEL` | Groq model name (default `openai/gpt-oss-120b`) |
-| `CLIENT_ORIGIN` | Allowed CORS origin for local dev (`http://localhost:5173`) |
-| `VAPID_PUBLIC_KEY` | Web Push public key (`npx web-push generate-vapid-keys`) |
-| `VAPID_PRIVATE_KEY` | Web Push private key |
-| `VAPID_SUBJECT` | Contact URI (e.g., `mailto:admin@krikbuzz.live`) |
+| `GET /api/health` | Public | `200 {"status":"ok"}` |
+| `POST /api/auth/signup` | Public | `201`, `400`, `409` |
+| `POST /api/auth/login` | Public | `200`, `400`, `401`, `429` |
+| `GET /api/auth/me` | Bearer JWT | `200`, `401` |
+| `GET /api/matches` | Public | `200` |
+| `GET /api/matches/:id` | Public | `200`, `404` |
+| `GET /api/matches/:id/balls?since=<seq>` | Public | `200`, `404` |
+| `GET /api/matches/:id/summary` | Public | `200`, `404` |
+| `GET /api/matches/:id/leaderboard` | Public | `200` |
+| `POST /api/matches/:id/predictions` | Bearer JWT | `201`, `400`, `401`, `403`, `404`, `409` |
+| `GET /api/matches/:id/predictions/me` | Bearer JWT | `200`, `401` |
+| `GET /api/matches/:id/chat` | Public | `200` |
+| `POST /api/matches/:id/chat` | Bearer JWT | `201`, `400`, `401`, `404`, `422`, `429` |
+| `POST /api/matches/:id/ask` | Bearer JWT | `200`, `400`, `401` |
+| `POST /api/matches/:id/simulate` | Admin JWT | `200`, `401`, `403`, `404` |
+| `GET /api/debug` | Public | `200` |
+| `GET /api/push/vapid-public-key` | Public | `200` |
+| `POST /api/push/subscribe` | Public | `201`, `400` |
+| `WS /ws?matchId=<id>&since=<seq>` | Public | Streams `ball`, `commentary`, `leaderboard`, `chat`, `innings_summary` |
 
 ---
 
@@ -93,24 +83,41 @@ npm run install:all
 npm run build
 npm start
 
-# 4. Run full Vitest + Supertest suite (43 tests)
+# 4. Run tests
 npm test --prefix server
+npm test --prefix client
 
-# 5. Run live judge verification script
+# 5. Run 30k-ball / 50-client WS load test
+node scripts/loadTest.mjs
+
+# 6. Run strict judge verifier against a live server
 BASE_URL=https://<your-app>.onrender.com ADMIN_EMAIL=... ADMIN_PASSWORD=... node scripts/verify.mjs
 ```
 
 ---
 
-## What Is Different
-- **Raw `ws` (no Socket.IO) with gapless replay-to-live buffer:** Live balls emitted during async DB replay are buffered and flushed sorted/deduped by `seq` so reconnecting clients never see a gap or duplicate.
-- **Anti-hallucination AI Q&A:** Match facts are computed deterministically from DB balls; every number in the LLM's output is verified against those facts before returning, preventing prompt-injected numbers.
-- **Zero-wait 3-style commentary:** Template lines (`Hinglish`, `Pro`, `Short`) ship instantly with every ball; LLM upgrades them in background batches only when viewers are connected.
-- **Idempotent prediction scoring:** Atomic pending→scored transition prevents double points even on restarts or repeated calls.
-- **Local-first Hinglish + English moderation:** Catches spacing/leetspeak tricks (`f*u*c*k`, `b.h.o.s.d.i`) even if Gemini fails or times out, while allowing normal cricket talk (`"he killed that bowler"`).
+## Environment Variables (`.env.example`)
 
-## Known Limitations
-- **In-memory fallback & push subscriptions:** When `MONGODB_URI` is unset, users/matches/balls use in-memory maps; Web Push subscriptions are also stored in memory (reset on server restart).
-- **Single-instance WS broadcast:** Current `EventEmitter` broadcasts within a single Node process (horizontal scaling would add Redis pub/sub).
-- **iOS Web Push:** Requires iOS 16.4+ and the site added to the Home Screen as a standalone PWA (not supported in a normal Safari tab).
-- **Render Free Tier cold start:** Free web services spin down after inactivity, pausing the simulator until woken.
+| Variable | Description |
+|---|---|
+| `PORT` | Server port (default `5000`; auto-set by Render) |
+| `NODE_ENV` | `development` or `production` |
+| `MONGODB_URI` | MongoDB Atlas URI (falls back to in-memory store when unset locally) |
+| `JWT_SECRET` | **Required in production** — server refuses to start without it |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Seeded admin account credentials |
+| `GEMINI_API_KEY` / `GEMINI_MODEL` | Primary LLM (default `gemini-3.5-flash-lite`) |
+| `GROQ_API_KEY` / `GROQ_MODEL` | Fallback LLM (default `openai/gpt-oss-120b`) |
+| `CLIENT_ORIGIN` | Allowed dev CORS origin (`http://localhost:5173`) |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | Web Push VAPID config |
+
+---
+
+## AI Usage Log
+
+| Tool | What It Was Used For |
+|---|---|
+| Coding Assistant (Antigravity / Gemini) | Scaffolding phases, writing Express/WS/React modules, debugging edge cases (cycle rollover, moderation false positives, summary timing), writing Vitest/Supertest tests, load test script, and docs (`README.md`, `ARCHITECTURE.md`, `WALKTHROUGH.md`). |
+| Google Gemini API (`gemini-3.5-flash-lite`, runtime) | Primary runtime provider for intent classification (`Ask The Match`), 3-style commentary batching, chat moderation fallback, and 3-highlight innings summaries. |
+| Groq API (`openai/gpt-oss-120b`, runtime) | Automatic runtime fallback when Gemini fails or times out. |
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the full system design, data model, and 100,000-fan scaling analysis, and [WALKTHROUGH.md](WALKTHROUGH.md) for interview explanations.
