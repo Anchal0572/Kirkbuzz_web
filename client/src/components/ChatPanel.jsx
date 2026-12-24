@@ -5,6 +5,7 @@ export function ChatPanel({
   auth,
   onRequireAuth,
   onAuthExpired,
+  reconnectCount = 0,
 }) {
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -29,7 +30,7 @@ export function ChatPanel({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reconnectCount]);
 
   const messages = useMemo(() => {
     const byId = new Map();

@@ -56,6 +56,7 @@ export default function App() {
     liveLeaderboard,
     liveChatMessages,
     inningsSummary,
+    reconnectCount,
   } = useMatchSocket('demo', 0);
 
   const loadMatchInfo = useCallback(async () => {
@@ -77,7 +78,7 @@ export default function App() {
 
   useEffect(() => {
     loadMatchInfo();
-  }, [loadMatchInfo]);
+  }, [loadMatchInfo, reconnectCount]);
 
   // Clear stale/expired tokens automatically on load (e.g. after server restart).
   useEffect(() => {
@@ -260,13 +261,17 @@ export default function App() {
             onAuthExpired={handleAuthExpired}
           />
 
-          <Leaderboard liveLeaderboard={liveLeaderboard} />
+          <Leaderboard
+            liveLeaderboard={liveLeaderboard}
+            reconnectCount={reconnectCount}
+          />
 
           <ChatPanel
             liveChatMessages={liveChatMessages}
             auth={auth}
             onRequireAuth={() => setAuthModalOpen(true)}
             onAuthExpired={handleAuthExpired}
+            reconnectCount={reconnectCount}
           />
 
           <BallFeed

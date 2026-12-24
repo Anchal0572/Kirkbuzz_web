@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-export function Leaderboard({ liveLeaderboard }) {
+export function Leaderboard({ liveLeaderboard, reconnectCount = 0 }) {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -21,7 +21,7 @@ export function Leaderboard({ liveLeaderboard }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reconnectCount]);
 
   useEffect(() => {
     if (Array.isArray(liveLeaderboard)) {

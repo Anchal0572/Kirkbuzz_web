@@ -45,23 +45,27 @@ export function attachWebSocketServer(
     }
   }
 
-  function sendBall(clientState, ball) {
+  function sendBall(clientState, ball, serializedPayload = null) {
     if (clientState.ws.readyState !== WebSocket.OPEN) return;
     if (ball.seq <= clientState.lastSentSeq) return;
 
-    clientState.ws.send(JSON.stringify({ type: 'ball', ...ball }));
+    clientState.ws.send(
+      serializedPayload || JSON.stringify({ type: 'ball', ...ball })
+    );
     clientState.lastSentSeq = ball.seq;
   }
 
   function onBallEmitted(ball) {
     const subscribers = clientsByMatch.get(ball.matchId);
-    if (!subscribers) return;
+    if (!subscribers || subscribers.size === 0) return;
 
+    // Serialize once per broadcast rather than once per connected client.
+    const serialized = JSON.stringify({ type: 'ball', ...ball });
     for (const clientState of subscribers) {
       if (clientState.replaying) {
-        clientState.buffer.push(ball);
+        clientState.buffer.push({ ball, serialized });
       } else {
-        sendBall(clientState, ball);
+        sendBall(clientState, ball, serialized);
       }
     }
   }
@@ -167,9 +171,9 @@ export function attachWebSocketServer(
       }
 
       // Flush buffered live balls in seq order, skipping any already sent.
-      clientState.buffer.sort((a, b) => a.seq - b.seq);
-      for (const bufferedBall of clientState.buffer) {
-        sendBall(clientState, bufferedBall);
+      clientState.buffer.sort((a, b) => a.ball.seq - b.ball.seq);
+      for (const entry of clientState.buffer) {
+        sendBall(clientState, entry.ball, entry.serialized);
       }
       clientState.buffer = [];
       clientState.replaying = false;

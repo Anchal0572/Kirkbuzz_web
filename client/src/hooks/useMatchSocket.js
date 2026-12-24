@@ -24,6 +24,7 @@ export function useMatchSocket(matchId = 'demo', initialSince = 0) {
   const [liveLeaderboard, setLiveLeaderboard] = useState(null);
   const [liveChatMessages, setLiveChatMessages] = useState([]);
   const [inningsSummary, setInningsSummary] = useState(null);
+  const [reconnectCount, setReconnectCount] = useState(0);
 
   const lastSeqRef = useRef(initialSince);
   const seenSeqsRef = useRef(new Set());
@@ -82,6 +83,7 @@ export function useMatchSocket(matchId = 'demo', initialSince = 0) {
 
         if (wasDisconnectedRef.current) {
           wasDisconnectedRef.current = false;
+          setReconnectCount((prev) => prev + 1);
           startCatchupBanner();
         }
       };
@@ -128,7 +130,17 @@ export function useMatchSocket(matchId = 'demo', initialSince = 0) {
             setMissedCount((prev) => prev + 1);
           }
 
-          setBalls((prev) => [...prev, msg].sort((a, b) => a.seq - b.seq));
+          setBalls((prev) => {
+            if (prev.length === 0 || msg.seq > prev[prev.length - 1].seq) {
+              return [...prev, msg];
+            }
+            // Only insert at position if an out-of-order ball ever arrives.
+            const next = [...prev];
+            let idx = next.length - 1;
+            while (idx >= 0 && next[idx].seq > msg.seq) idx -= 1;
+            next.splice(idx + 1, 0, msg);
+            return next;
+          });
         } catch {
           // Ignore malformed frames
         }
@@ -205,5 +217,6 @@ export function useMatchSocket(matchId = 'demo', initialSince = 0) {
     liveLeaderboard,
     liveChatMessages,
     inningsSummary,
+    reconnectCount,
   };
 }
