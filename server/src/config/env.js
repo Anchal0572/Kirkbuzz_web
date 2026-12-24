@@ -31,4 +31,5 @@ export const env = {
   vapidPublicKey: process.env.VAPID_PUBLIC_KEY || '',
   vapidPrivateKey: process.env.VAPID_PRIVATE_KEY || '',
   vapidSubject: process.env.VAPID_SUBJECT || 'mailto:admin@krikbuzz.live',
+  redisUrl: process.env.REDIS_URL || '',
 };
