@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export function AuthModal({ isOpen, onClose, onAuthSuccess }) {
   const [mode, setMode] = useState('login');
@@ -7,14 +7,55 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess }) {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const dialogRef = useRef(null);
 
   useEffect(() => {
     if (!isOpen) return;
+
+    const previouslyFocused = document.activeElement;
+    const dialogEl = dialogRef.current;
+
+    const getFocusable = () =>
+      dialogEl
+        ? Array.from(
+            dialogEl.querySelectorAll(
+              'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+            )
+          )
+        : [];
+
+    // Move focus into dialog on open
+    const focusables = getFocusable();
+    if (focusables.length > 0) focusables[0].focus();
+
     function onKeyDown(e) {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+
+      const list = getFocusable();
+      if (list.length === 0) return;
+      const first = list[0];
+      const last = list[list.length - 1];
+
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
     }
+
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      if (previouslyFocused && typeof previouslyFocused.focus === 'function') {
+        previouslyFocused.focus();
+      }
+    };
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
@@ -62,7 +103,10 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess }) {
       aria-labelledby="auth-dialog-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-xs"
     >
-      <div className="w-full max-w-sm rounded-xl border border-slate-800 bg-slate-900 p-5 shadow-2xl">
+      <div
+        ref={dialogRef}
+        className="w-full max-w-sm rounded-xl border border-slate-800 bg-slate-900 p-5 shadow-2xl"
+      >
         <div className="flex items-center justify-between mb-4">
           <h2 id="auth-dialog-title" className="text-base font-bold text-white">
             {mode === 'signup' ? 'Create Fan Account' : 'Sign In to Krikbuzz'}

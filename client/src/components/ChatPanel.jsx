@@ -119,10 +119,7 @@ export function ChatPanel({
       )}
 
       {!loading && messages.length > 0 && (
-        <ul
-          className="mb-3 max-h-56 overflow-y-auto space-y-2 pr-1"
-          aria-live="polite"
-        >
+        <ul className="mb-3 max-h-56 overflow-y-auto space-y-2 pr-1">
           {messages.map((m) => (
             <li
               key={m.id}

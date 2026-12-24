@@ -44,11 +44,14 @@ export function Scoreboard({
         </span>
       </div>
 
-      <div
-        aria-live="polite"
-        aria-atomic="true"
-        className="mt-3 flex flex-wrap items-baseline justify-between gap-2"
-      >
+      {/* Screen readers announce wickets only, not every single ball */}
+      <div role="status" aria-live="assertive" aria-atomic="true" className="sr-only">
+        {lastBall?.isWicket
+          ? `Wicket! ${lastBall.batsman} is out off ${lastBall.bowler}. Score ${scorecard.runs} for ${scorecard.wickets}.`
+          : ''}
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
         <div className="flex items-baseline gap-2">
           <span className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
             {battingTeam} (Inn {scorecard.innings})
