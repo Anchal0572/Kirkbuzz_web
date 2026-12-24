@@ -2,8 +2,7 @@ import { EventEmitter } from 'node:events';
 import {
   createBall,
   ensureDemoMatch,
-  getBallsForInnings,
-  getLastBall,
+  getCurrentCycleBalls,
 } from '../repositories/matchRepository.js';
 import { hasConnectedViewers } from '../ws/matchSocket.js';
 import {
@@ -76,6 +75,23 @@ const OUTCOME_TABLE = [
 
 const TOTAL_WEIGHT = OUTCOME_TABLE.reduce((sum, item) => sum + item.weight, 0);
 
+// Per-match sequential queue so timer ticks and admin simulate calls never collide on seq.
+const matchQueues = new Map(); // matchId -> Promise
+
+function runInMatchQueue(matchId, task) {
+  const prev = matchQueues.get(matchId) || Promise.resolve();
+  const next = prev.then(task, task);
+  matchQueues.set(
+    matchId,
+    next.finally(() => {
+      if (matchQueues.get(matchId) === next) {
+        matchQueues.delete(matchId);
+      }
+    })
+  );
+  return next;
+}
+
 function pickRandomOutcome() {
   let roll = Math.random() * TOTAL_WEIGHT;
   for (const item of OUTCOME_TABLE) {
@@ -104,27 +120,97 @@ function normalizeOutcome(override) {
 }
 
 /**
- * Generates and persists the next ball for a match, resuming seq/innings/over from DB.
- * Saves to DB first, then emits 'ball' on matchEvents.
+ * Replays an innings' balls to determine current striker and non-striker.
+ * Rules:
+ * - Swap on odd running runs (for wide/no-ball, penalty 1 run does not rotate strike).
+ * - On wicket, new batter replaces dismissed striker.
+ * - At end of over (6th legal ball), swap striker and non-striker.
  */
-export async function generateNextBall(matchId = 'demo', overrideOutcome = null) {
+export function getCreaseState(inningsBalls, batters) {
+  let striker = batters[0];
+  let nonStriker = batters[1];
+  let nextBatterIdx = 2;
+
+  for (const ball of inningsBalls) {
+    const runningRuns = ball.isLegal
+      ? Number(ball.runs) || 0
+      : Math.max(0, (Number(ball.runs) || 0) - 1);
+
+    if (ball.isWicket) {
+      striker = batters[Math.min(nextBatterIdx, batters.length - 1)];
+      nextBatterIdx += 1;
+    } else if (runningRuns % 2 === 1) {
+      const tmp = striker;
+      striker = nonStriker;
+      nonStriker = tmp;
+    }
+
+    if (ball.isLegal && ball.ballInOver === 6) {
+      const tmp = striker;
+      striker = nonStriker;
+      nonStriker = tmp;
+    }
+  }
+
+  return { striker, nonStriker };
+}
+
+/**
+ * Returns true if the given cycle's 2nd innings has finished (120 legal balls, 10 wickets, or target passed).
+ */
+export function isMatchCycleComplete(cycleBalls) {
+  if (!Array.isArray(cycleBalls) || cycleBalls.length === 0) return false;
+  const inn2Balls = cycleBalls.filter((b) => b.innings === 2);
+  if (inn2Balls.length === 0) return false;
+
+  const inn1Runs = cycleBalls
+    .filter((b) => b.innings === 1)
+    .reduce((s, b) => s + (Number(b.runs) || 0), 0);
+  const inn2Runs = inn2Balls.reduce((s, b) => s + (Number(b.runs) || 0), 0);
+  const inn2Legal = inn2Balls.filter((b) => b.isLegal).length;
+  const inn2Wickets = inn2Balls.filter((b) => b.isWicket).length;
+
+  return inn2Legal >= 120 || inn2Wickets >= 10 || inn2Runs >= inn1Runs + 1;
+}
+
+async function generateNextBallInternal(matchId, overrideOutcome) {
   if (matchId === 'demo') {
     await ensureDemoMatch();
   }
 
-  const lastBall = await getLastBall(matchId);
+  const cycleBalls = await getCurrentCycleBalls(matchId);
+  const lastBall = cycleBalls.length > 0 ? cycleBalls[cycleBalls.length - 1] : null;
   const nextSeq = lastBall ? lastBall.seq + 1 : 1;
+  let cycle = lastBall ? lastBall.cycle || 1 : 1;
   let innings = lastBall ? lastBall.innings : 1;
 
-  const inningsBalls = await getBallsForInnings(matchId, innings);
+  let inningsBalls = cycleBalls.filter((b) => b.innings === innings);
   let legalBalls = inningsBalls.filter((b) => b.isLegal).length;
   let wickets = inningsBalls.filter((b) => b.isWicket).length;
+  let inningsRuns = inningsBalls.reduce((s, b) => s + (Number(b.runs) || 0), 0);
 
-  // Start next innings when 20 overs (120 legal balls) or 10 wickets are reached.
+  let target = null;
+  if (innings === 2) {
+    const inn1Runs = cycleBalls
+      .filter((b) => b.innings === 1)
+      .reduce((s, b) => s + (Number(b.runs) || 0), 0);
+    target = inn1Runs + 1;
+  }
+
+  const targetPassed = innings === 2 && target !== null && inningsRuns >= target;
+  const inningsEnded = legalBalls >= 120 || wickets >= 10 || targetPassed;
+
   let completedInnings = null;
-  if (legalBalls >= 120 || wickets >= 10) {
+  if (inningsEnded) {
     completedInnings = innings;
-    innings += 1;
+    if (innings === 1) {
+      innings = 2;
+    } else {
+      // Match cycle complete (2 innings finished) -> start next cycle at innings 1.
+      cycle += 1;
+      innings = 1;
+    }
+    inningsBalls = [];
     legalBalls = 0;
     wickets = 0;
   }
@@ -142,20 +228,22 @@ export async function generateNextBall(matchId = 'demo', overrideOutcome = null)
     ballInOver = legalBalls % 6;
   }
 
-  const isFirstTeamBatting = innings % 2 === 1;
+  const isFirstTeamBatting = innings === 1;
   const batters = isFirstTeamBatting ? BATTING_LINEUP_A : BATTING_LINEUP_B;
   const bowlers = isFirstTeamBatting ? BOWLERS_B : BOWLERS_A;
 
-  const batsman = batters[Math.min(wickets, batters.length - 1)];
+  const { striker, nonStriker } = getCreaseState(inningsBalls, batters);
   const bowler = bowlers[(over - 1) % bowlers.length];
 
   const ballDraft = {
     matchId,
     seq: nextSeq,
+    cycle,
     innings,
     over,
     ballInOver,
-    batsman,
+    batsman: striker,
+    nonStriker,
     bowler,
     runs: outcome.runs,
     isWicket: outcome.isWicket,
@@ -203,6 +291,15 @@ export async function generateNextBall(matchId = 'demo', overrideOutcome = null)
   }
 
   return savedBall;
+}
+
+/**
+ * Generates and persists the next ball through a per-match queue so seq never collides.
+ */
+export function generateNextBall(matchId = 'demo', overrideOutcome = null) {
+  return runInMatchQueue(matchId, () =>
+    generateNextBallInternal(matchId, overrideOutcome)
+  );
 }
 
 /**

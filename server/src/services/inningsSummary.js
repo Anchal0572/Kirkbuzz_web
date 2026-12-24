@@ -1,4 +1,4 @@
-import { getBallsSince } from '../repositories/matchRepository.js';
+import { getCurrentCycleBalls } from '../repositories/matchRepository.js';
 import { callLLM } from '../utils/ai.js';
 import { computeMatchFacts } from './matchFacts.js';
 
@@ -22,7 +22,7 @@ export function buildCodeHighlights(facts) {
  * Generates a 3-highlight summary from DB facts after an innings ends.
  */
 export async function generateInningsSummary(matchId, innings) {
-  const balls = await getBallsSince(matchId, 0);
+  const balls = await getCurrentCycleBalls(matchId);
   const facts = computeMatchFacts(balls, { innings });
   const fallback = buildCodeHighlights(facts);
 

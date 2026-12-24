@@ -9,6 +9,7 @@ import {
 import {
   findMatchById,
   getBallsSince,
+  getCurrentCycleBalls,
   listMatches,
 } from '../repositories/matchRepository.js';
 import {
@@ -19,7 +20,7 @@ import {
 import { moderateMessage } from '../services/moderation.js';
 import { askMatchQuestion } from '../services/askMatch.js';
 import { computeScorecard } from '../services/scorecard.js';
-import { generateNextBall, matchEvents } from '../services/simulator.js';
+import { generateNextBall, isMatchCycleComplete, matchEvents } from '../services/simulator.js';
 import { computeWinProbability } from '../services/winPredictor.js';
 
 const router = Router();
@@ -30,7 +31,7 @@ router.get('/', async (_req, res) => {
     const matches = await listMatches();
     const enriched = await Promise.all(
       matches.map(async (match) => {
-        const balls = await getBallsSince(match.matchId, 0);
+        const balls = await getCurrentCycleBalls(match.matchId);
         return {
           ...match,
           scorecard: computeScorecard(balls),
@@ -51,7 +52,7 @@ router.get('/:id', async (req, res) => {
     if (!match) {
       return res.status(404).json({ error: 'Match not found' });
     }
-    const balls = await getBallsSince(match.matchId, 0);
+    const balls = await getCurrentCycleBalls(match.matchId);
     return res.status(200).json({
       match: {
         ...match,
@@ -123,7 +124,11 @@ router.post('/:id/predictions', requireAuth, async (req, res) => {
       });
     }
 
-    const balls = await getBallsSince(matchId, 0);
+    const rawCycleBalls = await getCurrentCycleBalls(matchId);
+    const lastCycle = rawCycleBalls.length > 0 ? rawCycleBalls[rawCycleBalls.length - 1].cycle || 1 : 1;
+    const cycleEnded = isMatchCycleComplete(rawCycleBalls);
+    const currentCycle = cycleEnded ? lastCycle + 1 : lastCycle;
+    const balls = cycleEnded ? [] : rawCycleBalls;
     const isLocked = balls.some(
       (b) => b.innings > innings || (b.innings === innings && b.over >= over)
     );
@@ -137,6 +142,7 @@ router.post('/:id/predictions', requireAuth, async (req, res) => {
       userId: req.user.id,
       userName: req.user.name,
       matchId,
+      cycle: currentCycle,
       innings,
       over,
       bucket,
@@ -215,6 +221,10 @@ router.post('/:id/ask', requireAuth, async (req, res) => {
 // Admin-only endpoint: generate and persist the next ball immediately
 router.post('/:id/simulate', requireAuth, requireRole('admin'), async (req, res) => {
   try {
+    const match = await findMatchById(req.params.id);
+    if (!match) {
+      return res.status(404).json({ error: 'Match not found' });
+    }
     const ball = await generateNextBall(req.params.id, req.body?.outcome || null);
     return res.status(200).json({
       ok: true,

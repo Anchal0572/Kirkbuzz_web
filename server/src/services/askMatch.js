@@ -1,4 +1,4 @@
-import { getBallsSince } from '../repositories/matchRepository.js';
+import { getCurrentCycleBalls } from '../repositories/matchRepository.js';
 import { callLLM } from '../utils/ai.js';
 import { computeMatchFacts } from './matchFacts.js';
 
@@ -118,7 +118,7 @@ function buildCodeAnswer(question, facts) {
  * Untrusted question text cannot inject numbers; every number in LLM output is verified.
  */
 export async function askMatchQuestion(matchId, question) {
-  const balls = await getBallsSince(matchId, 0);
+  const balls = await getCurrentCycleBalls(matchId);
   const facts = computeMatchFacts(balls);
   const codeAnswer = buildCodeAnswer(question, facts);
 
