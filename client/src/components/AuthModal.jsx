@@ -99,6 +99,7 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess }) {
                 id="auth-name"
                 type="text"
                 required
+                autoComplete="name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Virat Fan"
@@ -118,6 +119,7 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess }) {
               id="auth-email"
               type="email"
               required
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
@@ -136,6 +138,7 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess }) {
               id="auth-password"
               type="password"
               required
+              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
