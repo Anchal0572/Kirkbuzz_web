@@ -82,3 +82,41 @@
 ### Kya Test Nahi Kar Saka?
 - Live **Gemini API** moderation call (is environment mein `GEMINI_API_KEY` set nahi hai; local word list + mocked Gemini fallback/timeout tests run hue hain).
 - Real **MongoDB Atlas** unique index error `11000` on duplicate `(userId, matchId, cycle, innings, over)`.
+
+---
+
+## Phase 3: AI Hardening
+
+### Kya Change Kiya Aur Kyun?
+1. **Groq Model Upgrade (`openai/gpt-oss-120b`):**
+   - Purana `llama-3.3-70b-versatile` model shut down ho gaya hai, isliye `server/src/config/env.js`, `.env.example`, `render.yaml`, aur `README.md` sab jagah default model `openai/gpt-oss-120b` set kar diya.
+
+2. **Ask The Match — Intent-Only AI, Code Computes Every Answer:**
+   - **Pehle kya problem thi:** LLM direct text answer likh sakta tha aur off-topic sawaal (weather, 2011 World Cup) par generic score return ho jaata tha.
+   - **Ab kya hai:** LLM sirf `{ "intent": "...", "player": "..." | null }` map kar sakta hai (11 supported intents: `score`, `run_rate`, `required_rate`, `target`, `top_scorer`, `batter_stats`, `top_wicket_taker`, `bowler_figures`, `extras`, `wickets`, `last_over`, plus `unknown`).
+   - Har number aur sentence **code** DB balls se compute karta hai (`matchFacts.js` mein `target`, `runsNeeded`, `ballsLeft`, `requiredRate`, `extras`, `topWicketTaker`, `fours`, `sixes` sab add kiye).
+   - LLM down ho toh deterministic `detectIntentFallback()` wahi kaam karta hai. Weather, 2011 World Cup, unknown player, ya prompt injection par seedha **`"I don't have that data / Data me nahi hai"`** milta hai.
+
+3. **Commentary Contradiction Guard + 429 Backoff:**
+   - `validateCommentaryAgainstBall()` check karta hai ki AI line actual ball se contradict na kare (jaise 4 par `"SIX"`, non-wicket par `"OUT"`, ya wicket par `"single"` reject ho jaati hai aur instant template safe rehta hai).
+   - `429` / rate-limit error aane par `backoffUntil` (`30s`) set hota hai taaki free-tier quota safe rahe. Live feed kabhi block nahi hota.
+
+4. **Persisted Innings Summary (Late Joiners Support):**
+   - Naya `InningsSummary` model + `summaryRepository.js` + `GET /api/matches/:id/summary`.
+   - Har innings ki exact final ball padte hi (`justCompletedInnings`) **exactly 3 highlights** computed facts ke against verify hokar DB mein save hoti hain.
+   - `App.jsx` load aur reconnect par `/api/matches/demo/summary` fetch karta hai taaki late joiners ko bhi highlights dikhein.
+
+### 3 Interview Questions & Answers
+
+**Q1. Ask The Match mein AI ko direct answer likhne se kyun roka?**  
+**Ans:** Kyunki LLMs numbers hallucinate kar sakte hain aur prompt injection ka shikaar ho sakte hain. Hamare design mein AI sirf **intent classifier** hai (`{ intent, player }`). Actual answer **deterministic code** DB balls se compute karta hai, isliye 100% factual accuracy rehti hai aur LLM down hone par bhi feature chalta hai.
+
+**Q2. AI commentary agar galti se 4 runs wali ball par "SIX" bol de toh kya hoga?**  
+**Ans:** `validateCommentaryAgainstBall()` har AI line ko save/broadcast karne se pehle ball ke `runs` aur `isWicket` flag se match karta hai. Contradiction milte hi woh AI line discard ho jaati hai aur reliable template commentary dikhti rehti hai.
+
+**Q3. Innings khatam hone ke baad agar koi naya user (late joiner) aaye, toh usko 3-highlight summary kaise dikhegi?**  
+**Ans:** Summary sirf WebSocket par emit nahi hoti — `InningsSummary` collection mein `{ matchId, cycle, innings }` unique index ke saath save hoti hai. `App.jsx` load aur reconnect par `GET /api/matches/:id/summary` call karke late joiners ko bhi exact wahi 3 verified highlights dikhata hai.
+
+### Kya Test Nahi Kar Saka?
+- **Real Gemini & Groq API calls:** Is workspace mein `.env` file aur `GEMINI_API_KEY` / `GROQ_API_KEY` present nahi hain, isliye live API calls confirm nahi kar saka. Keys milte hi ek real call script se dono confirm kar denge.
+- **Real MongoDB Atlas persistence** for `InningsSummary` (tests in-memory repository par chale hain).
