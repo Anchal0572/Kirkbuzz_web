@@ -8,6 +8,13 @@ A real-time, mobile-first cricket match centre with AI commentary, fact-verified
 
 ---
 
+## Bounded Replay Rule
+All balls are permanently stored in the database with an ever-increasing `seq` and a `cycle` number (each match cycle is 2 innings; after innings 2 ends, a new cycle starts at `innings = 1` while `seq` keeps increasing).
+- When `since` is **missing or `0`** (`GET /api/matches/:id/balls` or `WS /ws?matchId=<id>&since=0`), the server replays only the **current match cycle** starting from its first ball.
+- When `since > 0`, the server sends **every ball with `seq > since` in ascending order** before streaming live balls (gapless and deduplicated).
+
+---
+
 ## Architecture Diagram
 
 ```mermaid
