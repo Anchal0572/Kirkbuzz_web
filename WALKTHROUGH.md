@@ -120,3 +120,38 @@
 ### Kya Test Nahi Kar Saka?
 - **Real Gemini & Groq API calls:** Is workspace mein `.env` file aur `GEMINI_API_KEY` / `GROQ_API_KEY` present nahi hain, isliye live API calls confirm nahi kar saka. Keys milte hi ek real call script se dono confirm kar denge.
 - **Real MongoDB Atlas persistence** for `InningsSummary` (tests in-memory repository par chale hain).
+
+---
+
+## Phase 4: Quality, Accessibility, Contract Tests & Documentation
+
+### Kya Change Kiya Aur Kyun?
+1. **AuthModal Focus Trap + Escape (`AuthModal.jsx`):**
+   - **Kyun zaroori hai:** Keyboard users `Tab` dabane par modal ke bahar background page par chale jaate the.
+   - **Fix:** Modal open hone par focus pehle interactive element par jaata hai, `Tab` / `Shift+Tab` modal ke andar hi loop karta hai, `Escape` modal band karta hai, aur close hone par focus wapas trigger button par laut aata hai.
+
+2. **Screen Reader Announcements — Sirf Wickets Par (`Scoreboard.jsx`, `ChatPanel.jsx`):**
+   - **Pehle kya problem thi:** `aria-live="polite"` har single ball aur har chat message par announce kar raha tha, jo screen reader users ke liye bahut noisy hai.
+   - **Fix:** Score block aur chat list se `aria-live` hata kar ek dedicated `sr-only` `role="status" aria-live="assertive"` block lagaya hai jo **sirf `lastBall?.isWicket === true`** par announce karta hai.
+
+3. **Full API Contract Test Suite (`server/tests/contract.test.js`):**
+   - Har required endpoint aur status code ek end-to-end test mein verify hota hai: `health`, `signup (201/400/409)`, `login (200/401)`, `matches`, `balls`, `summary`, `leaderboard`, `simulate (401/403/404/200)`, `predictions (401/400/404/403/201/409)`, `ask (401/400/200)`, `chat (401/404/400/422/201/429)`.
+
+4. **Complete Documentation (`README.md` & `ARCHITECTURE.md`):**
+   - `README.md`: setup, `.env.example`, demo-only fan/admin test logins, feature status table, AI usage log, live link placeholder.
+   - `ARCHITECTURE.md`: Mermaid diagram, data model + indexes, reconnect replay protocol, anti-hallucination AI strategy, aur **100,000 fans par kya pehle break hoga aur kaise fix karein**.
+
+### 3 Interview Questions & Answers
+
+**Q1. Modal mein focus trap kyun implement karte hain?**  
+**Ans:** Keyboard-only aur screen-reader users ke liye modal ek isolated context (`aria-modal="true"`) hota hai. Focus trap ensure karta hai ki `Tab`/`Shift+Tab` modal ke andar hi rahe aur background page ke hidden buttons par na jaaye.
+
+**Q2. Har ball par `aria-live` kyun hata diya?**  
+**Ans:** Har 2.5 second mein screen reader ko naya score padh kar sunana user experience ko unusable bana deta hai. High-signal event (jaise wicket fall) ko `aria-live="assertive"` se announce karna real accessibility best practice hai.
+
+**Q3. 100,000 concurrent fans par aapka system sabse pehle kahan break hoga?**  
+**Ans:** Sabse pehle **single Node.js process ke WebSocket connections** aur **in-memory state** (rate limiter, current-cycle cache, push subscriptions) break honge. Fix: multiple stateless WS nodes behind a load balancer + **Redis Pub/Sub** for fan-out, **Redis** for shared rate limits & snapshot cache, MongoDB for push subscriptions, aur CDN caching for `since=0` reconnect bursts.
+
+### Kya Test Nahi Kar Saka?
+- Real assistive technology (NVDA / VoiceOver) audio testing — DOM attributes (`role="status"`, `aria-live`, `sr-only`, `aria-modal`) verify kiye hain.
+- Live **Render** deployment URL & **100,000 real concurrent sockets** load test (humne local 50-client / 30,000-ball load test chalaya hai).
