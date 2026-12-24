@@ -35,6 +35,8 @@ const LOCAL_ABUSE_WORDS = [
 
 const SHORT_TOKEN_ABUSE = new Set(['mc', 'bc']);
 
+const LOCAL_ABUSE_SET = new Set(LOCAL_ABUSE_WORDS);
+
 function decodeLeetspeak(str) {
   return str
     .toLowerCase()
@@ -50,27 +52,38 @@ function decodeLeetspeak(str) {
 }
 
 /**
- * Checks local English + Hindi/Hinglish bad-word list, catching spacing & symbol tricks.
+ * Joins consecutive single-character tokens into one word so spaced/symbol tricks
+ * like "f u c k", "f*u*c*k", or "b.h.o.s.d.i" are caught WITHOUT merging normal words
+ * like "Rohit's hit!" -> "rohitshit" or "Wash it away" -> "washitaway".
+ */
+function buildCandidateTokens(decoded) {
+  const rawTokens = decoded.split(/[^a-z0-9]+/).filter(Boolean);
+  const candidates = new Set(rawTokens);
+
+  let run = '';
+  for (const tok of rawTokens) {
+    if (tok.length === 1) {
+      run += tok;
+    } else {
+      if (run.length >= 2) candidates.add(run);
+      run = '';
+    }
+  }
+  if (run.length >= 2) candidates.add(run);
+
+  return candidates;
+}
+
+/**
+ * Checks local English + Hindi/Hinglish bad-word list using whole-word matching
+ * and single-character-run joining (no false positives on substrings across words).
  */
 export function checkLocalModeration(text) {
   const decoded = decodeLeetspeak(text);
-  // Strip all non-alphanumeric chars to catch tricks like "f*u*c*k" or "b h o s d i"
-  const collapsed = decoded.replace(/[^a-z0-9]/g, '');
+  const candidates = buildCandidateTokens(decoded);
 
-  for (const word of LOCAL_ABUSE_WORDS) {
-    if (collapsed.includes(word)) {
-      return {
-        allowed: false,
-        source: 'local',
-        reason: 'Message blocked by chat moderation (inappropriate language).',
-      };
-    }
-  }
-
-  // Check short tokens (e.g. "mc", "bc") on word boundaries
-  const tokens = decoded.split(/[^a-z0-9]+/).filter(Boolean);
-  for (const tok of tokens) {
-    if (SHORT_TOKEN_ABUSE.has(tok)) {
+  for (const tok of candidates) {
+    if (LOCAL_ABUSE_SET.has(tok) || SHORT_TOKEN_ABUSE.has(tok)) {
       return {
         allowed: false,
         source: 'local',
