@@ -46,3 +46,39 @@
 ### Kya Test Nahi Kar Saka?
 - Real **MongoDB Atlas** cluster ke saath 30,000 balls ka load test aur real compound index execution (kyunki is environment mein `MONGODB_URI` set nahi hai; saare tests aur `loadTest.mjs` in-memory repository path par run hue hain).
 - Production **Render** multi-restart persistence test.
+
+---
+
+## Phase 2: Predictions, Chat, Moderation & Auth
+
+### Kya Change Kiya Aur Kyun?
+1. **Predictions (Sirf next unstarted over allowed + 404 unknown match):**
+   - **Pehle kya problem thi:** User current over ke alawa koi bhi future over (jaise Over 19) predict kar sakta tha, aur unknown matchId par bhi `201` return ho raha tha.
+   - **Ab kya hai:** `getNextPredictableOver(cycleBalls)` exact next unstarted over nikalta hai (innings khatam hone par agle innings ka `over: 1`, cycle khatam hone par agle cycle ke `innings: 1, over: 1`). Isse aage ya start ho chuka over → **`403`**, unknown match → **`404`**, duplicate → **`409`**. Scoring idempotent (`10 / 3 / 0`) hi hai aur leaderboard WS se live update hota hai.
+
+2. **Moderation False-Positive Fix:**
+   - **Pehle kya problem thi:** Poora text collapse karne se `"Rohit's hit!"` → `"rohitshit"`, `"Wash it away"` → `"washitaway"`, `"mash it"` → `"mashit"` ban jaata tha aur in sab mein `"shit"` match hokar innocent cricket messages block ho rahe the!
+   - **Ab kya hai:** `buildCandidateTokens()` whole-word tokens banata hai aur **sirf single-character spaced/symbol runs** ko join karta hai (jaise `f u c k`, `f*u*c*k`, `b.h.o.s.d.i`). Normal words merge nahi hote, isliye cricket talk safe hai aur obfuscated abuse **`422`** par block hoti hai.
+
+3. **Chat Unknown Match Check:**
+   - `POST /api/matches/:id/chat` ab unknown `matchId` par **`404`** return karta hai (5 req / 10s rate limit `429` intact hai).
+
+4. **Auth Hardening:**
+   - Signup par **email regex validation**, **password ≥ 8 chars**, aur **name length 2–60 chars** check (`400` on invalid).
+   - Login par per-IP sliding window rate limiter (`loginRateLimiter`: max `10 req / 60s` → **`429`**).
+   - `validateProductionEnv()`: `NODE_ENV=production` mein bina `JWT_SECRET` ke server start hone se mana karta hai.
+
+### 3 Interview Questions & Answers
+
+**Q1. `"Rohit's hit!"` aur `"Wash it away"` moderation mein pehle kyun block ho rahe the, aur aapne kaise fix kiya?**  
+**Ans:** Pehle hum saare spaces/symbols hata kar substring check (`includes`) kar rahe the, jisse `"hit"` aur pichhle word ka `"s"` milkar `"shit"` ban jaata tha (Scunthorpe problem). Ab hum whole-word token match karte hain aur **sirf consecutive single-letter runs** (`f u c k` → `fuck`) ko join karte hain. Isse false positives khatam ho gaye aur obfuscation ab bhi block hoti hai.
+
+**Q2. Prediction sirf "next unstarted over" par restrict karna kyun zaroori hai?**  
+**Ans:** Warna user match ke end tak saare 20 overs ek saath blindly guess kar sakta hai, aur match context (momentum, wickets) ka fairness khatam ho jaata hai. Server-side `getNextPredictableOver()` check guarantee karta hai ki client kuch bhi bheje, sirf exact agla unstarted over (`innings`, `over`) hi accept ho.
+
+**Q3. Production mein default/hardcoded `JWT_SECRET` kyun dangerous hai?**  
+**Ans:** Agar code mein fallback secret likha ho aur production mein env var bhool jaayein, toh koi bhi public repo dekh kar fake `role: "admin"` JWT sign kar sakta hai. Isliye `validateProductionEnv()` startup par hi crash karke deploy fail kar deta hai agar `JWT_SECRET` missing ho.
+
+### Kya Test Nahi Kar Saka?
+- Live **Gemini API** moderation call (is environment mein `GEMINI_API_KEY` set nahi hai; local word list + mocked Gemini fallback/timeout tests run hue hain).
+- Real **MongoDB Atlas** unique index error `11000` on duplicate `(userId, matchId, cycle, innings, over)`.
