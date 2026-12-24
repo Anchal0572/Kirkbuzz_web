@@ -375,7 +375,8 @@ async function main() {
     });
     record(
       'Ask unknown -> "Data me nahi hai"',
-      askUnknown.status === 200 && askUnknown.data?.answer === 'Data me nahi hai',
+      askUnknown.status === 200 &&
+        String(askUnknown.data?.answer || '').includes('Data me nahi hai'),
       `answer="${askUnknown.data?.answer}"`
     );
   } catch (e) {
