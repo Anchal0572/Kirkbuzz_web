@@ -2,7 +2,7 @@ import { isOverCompleted } from './predictionScorer.js';
 import { computeScorecard } from './scorecard.js';
 
 /**
- * Computes structured match facts strictly from DB balls.
+ * Computes structured match facts strictly from DB balls (current cycle).
  */
 export function computeMatchFacts(balls = [], { innings: targetInnings } = {}) {
   const scorecard = computeScorecard(balls);
@@ -12,8 +12,16 @@ export function computeMatchFacts(balls = [], { innings: targetInnings } = {}) {
   const batters = {};
   const bowlers = {};
   const wicketsList = [];
+  const extras = { total: 0, wides: 0, noBalls: 0 };
 
   for (const ball of inningsBalls) {
+    // Extras tracking
+    if (!ball.isLegal) {
+      extras.total += Number(ball.runs) || 0;
+      if (ball.extraType === 'wide') extras.wides += 1;
+      if (ball.extraType === 'noball') extras.noBalls += 1;
+    }
+
     // Batter stats
     if (!batters[ball.batsman]) {
       batters[ball.batsman] = {
@@ -72,6 +80,11 @@ export function computeMatchFacts(balls = [], { innings: targetInnings } = {}) {
   const batterList = Object.values(batters).sort((a, b) => b.runs - a.runs);
   const topScorer = batterList[0] || null;
 
+  const bowlerList = Object.values(bowlers).sort(
+    (a, b) => b.wickets - a.wickets || a.economy - b.economy
+  );
+  const topWicketTaker = bowlerList[0] || null;
+
   // Last completed over in this innings
   const distinctOvers = [...new Set(inningsBalls.map((b) => b.over))].sort(
     (a, b) => b - a
@@ -92,6 +105,22 @@ export function computeMatchFacts(balls = [], { innings: targetInnings } = {}) {
 
   const innCard = computeScorecard(inningsBalls);
 
+  // Target & required run rate for innings 2
+  let target = null;
+  let runsNeeded = null;
+  let ballsLeft = null;
+  let requiredRate = null;
+  if (innings === 2) {
+    const inn1Runs = balls
+      .filter((b) => b.innings === 1)
+      .reduce((s, b) => s + (Number(b.runs) || 0), 0);
+    target = inn1Runs + 1;
+    runsNeeded = Math.max(0, target - innCard.runs);
+    ballsLeft = Math.max(0, 120 - innCard.legalBalls);
+    requiredRate =
+      ballsLeft > 0 ? Number(((runsNeeded * 6) / ballsLeft).toFixed(2)) : 0;
+  }
+
   return {
     innings,
     score: `${innCard.runs}/${innCard.wickets}`,
@@ -100,8 +129,14 @@ export function computeMatchFacts(balls = [], { innings: targetInnings } = {}) {
     overs: innCard.overs,
     legalBalls: innCard.legalBalls,
     runRate: innCard.runRate,
+    target,
+    runsNeeded,
+    ballsLeft,
+    requiredRate,
+    extras,
     lastCompletedOver,
     topScorer,
+    topWicketTaker,
     batters,
     bowlers,
     wicketsList,
