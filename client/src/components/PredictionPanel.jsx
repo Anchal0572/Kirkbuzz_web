@@ -26,6 +26,7 @@ export function PredictionPanel({
   balls,
   scorecard,
   auth,
+  authVerified = true,
   onRequireAuth,
   onAuthExpired,
 }) {
@@ -38,8 +39,8 @@ export function PredictionPanel({
   const target = getNextOpenOver(balls, scorecard);
 
   useEffect(() => {
-    if (!auth?.token) {
-      setMyPredictions([]);
+    if (!auth?.token || !authVerified) {
+      if (!auth?.token) setMyPredictions([]);
       return;
     }
 
@@ -64,7 +65,7 @@ export function PredictionPanel({
     return () => {
       cancelled = true;
     };
-  }, [auth?.token, balls.length]);
+  }, [auth?.token, authVerified, balls.length]);
 
   const alreadyPredicted = myPredictions.some(
     (p) => p.innings === target.innings && p.over === target.over

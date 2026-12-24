@@ -27,6 +27,7 @@ function loadStoredAuth() {
 
 export default function App() {
   const [auth, setAuth] = useState(loadStoredAuth);
+  const [authVerified, setAuthVerified] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [match, setMatch] = useState(null);
   const [initialLoading, setInitialLoading] = useState(true);
@@ -80,18 +81,28 @@ export default function App() {
 
   // Clear stale/expired tokens automatically on load (e.g. after server restart).
   useEffect(() => {
-    if (!auth?.token) return;
+    if (!auth?.token) {
+      setAuthVerified(false);
+      return;
+    }
     let cancelled = false;
+    setAuthVerified(false);
     fetch('/api/auth/me', {
       headers: { Authorization: `Bearer ${auth.token}` },
     })
       .then((res) => {
-        if (!cancelled && res.status === 401) {
+        if (cancelled) return;
+        if (res.status === 401) {
           setAuth(null);
           localStorage.removeItem(AUTH_STORAGE_KEY);
+          setAuthVerified(false);
+        } else if (res.ok) {
+          setAuthVerified(true);
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setAuthVerified(false);
+      });
     return () => {
       cancelled = true;
     };
@@ -243,6 +254,7 @@ export default function App() {
             balls={balls}
             scorecard={scorecard}
             auth={auth}
+            authVerified={authVerified}
             onRequireAuth={() => setAuthModalOpen(true)}
             onAuthExpired={handleAuthExpired}
           />
