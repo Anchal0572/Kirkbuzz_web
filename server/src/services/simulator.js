@@ -236,8 +236,10 @@ async function generateNextBallInternal(matchId, overrideOutcome) {
   const inningsEnded = legalBalls >= 120 || wickets >= 10 || targetPassed;
 
   let completedInnings = null;
+  let completedCycle = cycle;
   if (inningsEnded) {
     completedInnings = innings;
+    completedCycle = cycle;
     if (innings === 1) {
       innings = 2;
     } else {
@@ -306,13 +308,30 @@ async function generateNextBallInternal(matchId, overrideOutcome) {
     onUpgraded: (payload) => matchEvents.emit('commentary', payload),
   });
 
-  // Generate 3-highlight summary in background when an innings finishes.
-  if (completedInnings !== null) {
-    generateInningsSummary(matchId, completedInnings)
+  // Detect if the ball just saved finished its innings (120 legal balls, 10 wickets, or target passed).
+  const newLegalCount = legalBalls + (outcome.isLegal ? 1 : 0);
+  const newWicketCount = wickets + (outcome.isWicket ? 1 : 0);
+  const newInningsRuns =
+    inningsBalls.reduce((s, b) => s + (Number(b.runs) || 0), 0) + outcome.runs;
+  let inn2Target = null;
+  if (innings === 2) {
+    const inn1RunsAfter = cycleBalls
+      .filter((b) => b.innings === 1)
+      .reduce((s, b) => s + (Number(b.runs) || 0), 0);
+    inn2Target = inn1RunsAfter + 1;
+  }
+  const justCompletedInnings =
+    newLegalCount >= 120 ||
+    newWicketCount >= 10 ||
+    (innings === 2 && inn2Target !== null && newInningsRuns >= inn2Target);
+
+  if (justCompletedInnings) {
+    generateInningsSummary(matchId, innings, cycle)
       .then((highlights) => {
         matchEvents.emit('innings_summary', {
           matchId,
-          innings: completedInnings,
+          cycle,
+          innings,
           highlights,
         });
       })

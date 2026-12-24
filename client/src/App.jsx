@@ -30,6 +30,7 @@ export default function App() {
   const [authVerified, setAuthVerified] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [match, setMatch] = useState(null);
+  const [loadedSummary, setLoadedSummary] = useState(null);
   const [initialLoading, setInitialLoading] = useState(true);
   const [fetchError, setFetchError] = useState('');
   const [isDebugView, setIsDebugView] = useState(
@@ -78,6 +79,14 @@ export default function App() {
 
   useEffect(() => {
     loadMatchInfo();
+    fetch('/api/matches/demo/summary')
+      .then((res) => (res.ok ? res.json() : { summaries: [] }))
+      .then((data) => {
+        if (Array.isArray(data.summaries) && data.summaries.length > 0) {
+          setLoadedSummary(data.summaries[data.summaries.length - 1]);
+        }
+      })
+      .catch(() => {});
   }, [loadMatchInfo, reconnectCount]);
 
   // Clear stale/expired tokens automatically on load (e.g. after server restart).
@@ -230,16 +239,16 @@ export default function App() {
             recentBalls={balls}
           />
 
-        {inningsSummary && (
+        {(inningsSummary || loadedSummary) && (
           <section
             aria-label="Innings Highlights"
             className="rounded-xl border border-emerald-500/30 bg-emerald-950/30 p-4"
           >
             <h2 className="text-sm font-semibold text-emerald-300 mb-2">
-              Innings {inningsSummary.innings} Highlights
+              Innings {(inningsSummary || loadedSummary).innings} Highlights
             </h2>
             <ul className="list-disc pl-4 space-y-1 text-xs text-slate-200">
-              {inningsSummary.highlights.map((h, i) => (
+              {(inningsSummary || loadedSummary).highlights.map((h, i) => (
                 <li key={i}>{h}</li>
               ))}
             </ul>

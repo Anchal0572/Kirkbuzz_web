@@ -17,6 +17,7 @@ import {
   findPredictionsByUser,
   getLeaderboard,
 } from '../repositories/predictionRepository.js';
+import { getInningsSummariesForCycle } from '../repositories/summaryRepository.js';
 import { moderateMessage } from '../services/moderation.js';
 import { askMatchQuestion } from '../services/askMatch.js';
 import { computeScorecard } from '../services/scorecard.js';
@@ -87,6 +88,22 @@ router.get('/:id/balls', async (req, res) => {
     return res.status(200).json({ balls });
   } catch {
     return res.status(500).json({ error: 'Failed to fetch balls' });
+  }
+});
+
+// Public: get persisted innings summaries for the current match cycle (for late joiners)
+router.get('/:id/summary', async (req, res) => {
+  try {
+    const match = await findMatchById(req.params.id);
+    if (!match) {
+      return res.status(404).json({ error: 'Match not found' });
+    }
+    const cycleBalls = await getCurrentCycleBalls(match.matchId);
+    const currentCycle = cycleBalls.length > 0 ? cycleBalls[cycleBalls.length - 1].cycle || 1 : 1;
+    const summaries = await getInningsSummariesForCycle(match.matchId, currentCycle);
+    return res.status(200).json({ cycle: currentCycle, summaries });
+  } catch {
+    return res.status(500).json({ error: 'Failed to fetch summaries' });
   }
 });
 
