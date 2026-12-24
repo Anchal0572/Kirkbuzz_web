@@ -26,13 +26,30 @@ async function startServer() {
 
   const app = createApp();
   const server = http.createServer(app);
-  attachWebSocketServer(server);
+  const wss = attachWebSocketServer(server);
 
-  startDemoSimulator({ intervalMs: 2500 });
+  const stopSimulator = startDemoSimulator({ intervalMs: 2500 });
 
   server.listen(env.port, () => {
     console.log(`Krikbuzz Live server listening on http://localhost:${env.port}`);
   });
+
+  function shutdown(signal) {
+    console.log(`Received ${signal}, shutting down gracefully...`);
+    stopSimulator();
+    for (const client of wss.clients) {
+      client.close(1001, 'Server restarting');
+    }
+    wss.close(() => {
+      server.close(() => {
+        process.exit(0);
+      });
+    });
+    setTimeout(() => process.exit(1), 5000).unref();
+  }
+
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
 startServer().catch((err) => {
