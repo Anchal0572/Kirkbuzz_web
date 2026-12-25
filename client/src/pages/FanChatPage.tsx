@@ -72,6 +72,8 @@ export function FanChatPage() {
 
         <form onSubmit={handleSend} className="flex items-center gap-2 border-t border-slate-800 p-3">
           <input
+            id="fan-chat-input"
+            name="message"
             type="text"
             maxLength={300}
             aria-label="Chat message"

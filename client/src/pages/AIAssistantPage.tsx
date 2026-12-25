@@ -95,6 +95,8 @@ export function AIAssistantPage() {
 
         <form onSubmit={handleSubmit} className="flex items-center gap-2 p-3">
           <input
+            id="ai-assistant-input"
+            name="question"
             type="text"
             aria-label="Ask AI about the match"
             value={question}

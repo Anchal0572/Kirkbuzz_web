@@ -21,7 +21,7 @@ export function PredictionsPage() {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
           {/* Next Over Prediction Card */}
           <section className="rounded-2xl border border-slate-800 bg-[#0b1224] p-5 xl:col-span-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
