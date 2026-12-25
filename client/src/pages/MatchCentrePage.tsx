@@ -1,9 +1,10 @@
-import { Activity, Bot, MapPin, MessageSquare, Trophy } from 'lucide-react';
+import { Activity, Bot, MapPin, MessageSquare, Trophy, Wifi, WifiOff } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AppLayout } from '../components/AppLayout';
 import { StatusBadge } from '../components/StatusBadge';
 import { BATTING_STATS, BOWLING_STATS, COMMENTARY_FEED, MATCHES } from '../data/mockData';
+import { useLiveMatch } from '../hooks/useLiveMatch';
 
 type MatchTab = 'commentary' | 'scorecard' | 'info';
 
@@ -11,18 +12,54 @@ function outcomeClass(outcome: string): string {
   if (outcome === 'W') return 'bg-rose-600 text-white border-rose-400';
   if (outcome === '6') return 'bg-emerald-500 text-slate-950 border-emerald-300';
   if (outcome === '4') return 'bg-yellow-400 text-slate-950 border-yellow-200';
-  if (outcome === 'WD') return 'bg-amber-500/80 text-slate-950 border-amber-300';
+  if (outcome === 'WD' || outcome === 'NB') return 'bg-amber-500/80 text-slate-950 border-amber-300';
   return 'bg-slate-800 text-slate-200 border-slate-700';
+}
+
+function formatOutcomeBadge(ball: {
+  wicket: boolean;
+  eventType: string;
+  runs: number;
+  extras: number;
+}): string {
+  if (ball.wicket) return 'W';
+  if (ball.eventType === 'WIDE') return 'WD';
+  if (ball.eventType === 'NO_BALL') return 'NB';
+  return String(ball.runs + ball.extras);
 }
 
 export function MatchCentrePage() {
   const { id } = useParams();
   const [tab, setTab] = useState<MatchTab>('commentary');
   const match = MATCHES.find((m) => m.id === id) || MATCHES[0];
+  const isLiveDemo = id === 'demo' || match.id === 'ind-aus-t20';
+  const live = useLiveMatch('demo');
+
+  const displayScore =
+    isLiveDemo && live.balls.length > 0
+      ? `${live.scorecard.runs}/${live.scorecard.wickets}`
+      : match.teamA.score;
+  const displayOvers =
+    isLiveDemo && live.balls.length > 0 ? live.scorecard.overs : match.teamA.overs;
+  const displayCrr =
+    isLiveDemo && live.balls.length > 0
+      ? live.scorecard.runRate.toFixed(2)
+      : match.crr || '—';
 
   return (
     <AppLayout>
       <div className="space-y-5">
+        {/* Reconnect / Error Indicator */}
+        {isLiveDemo && (live.connectionState === 'reconnecting' || live.error) && (
+          <div
+            role="status"
+            className="flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-950/60 px-4 py-2.5 text-xs font-medium text-amber-200"
+          >
+            <WifiOff className="h-4 w-4 shrink-0" />
+            <span>{live.error || 'Reconnecting to live match feed...'}</span>
+          </div>
+        )}
+
         {/* Live Score Header Card */}
         <section className="rounded-2xl border border-slate-800 bg-gradient-to-br from-[#0e1a36] to-[#070b17] p-5 shadow-xl">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -33,7 +70,15 @@ export function MatchCentrePage() {
                 {match.venue}
               </p>
             </div>
-            <StatusBadge status={match.status} />
+            <div className="flex items-center gap-2">
+              {isLiveDemo && live.connectionState === 'live' && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-300">
+                  <Wifi className="h-3 w-3" />
+                  Seq #{live.lastSeq}
+                </span>
+              )}
+              <StatusBadge status={match.status} />
+            </div>
           </div>
 
           <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -47,10 +92,12 @@ export function MatchCentrePage() {
                 </span>
                 <div>
                   <p className="text-sm font-bold text-white">{match.teamA.name}</p>
-                  <p className="text-xs text-slate-400">Overs: {match.teamA.overs}</p>
+                  <p className="text-xs text-slate-400">
+                    Inn {live.inningsNumber} • Overs: {displayOvers}
+                  </p>
                 </div>
               </div>
-              <p className="text-2xl font-black text-white">{match.teamA.score}</p>
+              <p className="text-2xl font-black text-white">{displayScore}</p>
             </div>
 
             <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-[#050811]/70 p-4">
@@ -74,7 +121,7 @@ export function MatchCentrePage() {
             <div className="flex flex-wrap items-center gap-4">
               <span className="inline-flex items-center gap-1.5 text-slate-300">
                 <Activity className="h-3.5 w-3.5 text-emerald-400" />
-                CRR: <strong className="text-emerald-400">{match.crr || '—'}</strong>
+                CRR: <strong className="text-emerald-400">{displayCrr}</strong>
               </span>
               {match.rrr && (
                 <span className="text-slate-300">
@@ -137,31 +184,70 @@ export function MatchCentrePage() {
         {tab === 'commentary' && (
           <section className="rounded-2xl border border-slate-800 bg-[#0b1224] p-4">
             <h2 className="mb-3 text-sm font-bold text-white">Ball-by-Ball Commentary</h2>
-            <ul className="space-y-3">
-              {COMMENTARY_FEED.map((ball) => (
-                <li
-                  key={ball.id}
-                  className="flex items-start gap-3 rounded-xl border border-slate-800/80 bg-[#050811] p-3"
-                >
-                  <div className="flex shrink-0 flex-col items-center gap-1">
-                    <span
-                      className={`flex h-7 w-7 items-center justify-center rounded-full border text-xs font-black ${outcomeClass(
-                        ball.outcome,
-                      )}`}
+            {isLiveDemo && live.loading && live.balls.length === 0 ? (
+              <p className="py-6 text-center text-xs text-slate-400">
+                Connecting to live commentary stream...
+              </p>
+            ) : isLiveDemo && live.balls.length > 0 ? (
+              <ul className="space-y-3 max-h-[460px] overflow-y-auto pr-1">
+                {[...live.balls].reverse().map((evt) => {
+                  const badge = formatOutcomeBadge(evt.ball);
+                  return (
+                    <li
+                      key={evt.seq}
+                      className="flex items-start gap-3 rounded-xl border border-slate-800/80 bg-[#050811] p-3"
                     >
-                      {ball.outcome}
-                    </span>
-                    <span className="font-mono text-[10px] text-slate-400">{ball.over}</span>
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[11px] font-semibold text-yellow-400">
-                      {ball.bowler} to {ball.batter}
-                    </p>
-                    <p className="mt-0.5 text-xs leading-relaxed text-slate-200">{ball.text}</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
+                      <div className="flex shrink-0 flex-col items-center gap-1">
+                        <span
+                          className={`flex h-7 w-7 items-center justify-center rounded-full border text-xs font-black ${outcomeClass(
+                            badge,
+                          )}`}
+                        >
+                          {badge}
+                        </span>
+                        <span className="font-mono text-[10px] text-slate-400">
+                          {Math.max(0, evt.ball.overNumber - 1)}.{evt.ball.ballNumber}
+                        </span>
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] font-semibold text-yellow-400">
+                          Seq #{evt.seq} • {evt.ball.eventType}
+                        </p>
+                        <p className="mt-0.5 text-xs leading-relaxed text-slate-200">
+                          {evt.ball.commentary}
+                        </p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <ul className="space-y-3">
+                {COMMENTARY_FEED.map((ball) => (
+                  <li
+                    key={ball.id}
+                    className="flex items-start gap-3 rounded-xl border border-slate-800/80 bg-[#050811] p-3"
+                  >
+                    <div className="flex shrink-0 flex-col items-center gap-1">
+                      <span
+                        className={`flex h-7 w-7 items-center justify-center rounded-full border text-xs font-black ${outcomeClass(
+                          ball.outcome,
+                        )}`}
+                      >
+                        {ball.outcome}
+                      </span>
+                      <span className="font-mono text-[10px] text-slate-400">{ball.over}</span>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[11px] font-semibold text-yellow-400">
+                        {ball.bowler} to {ball.batter}
+                      </p>
+                      <p className="mt-0.5 text-xs leading-relaxed text-slate-200">{ball.text}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
         )}
 

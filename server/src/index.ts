@@ -7,6 +7,7 @@ import { env } from './config/env';
 import { matchRepository } from './repositories/match.repository';
 import { userRepository } from './repositories/user.repository';
 import { simulatorService } from './services/simulator.service';
+import { attachMatchSocketHandlers } from './sockets/matchSocket';
 
 async function seedAdminIfConfigured(): Promise<void> {
   if (!env.adminEmail || !env.adminPassword) return;
@@ -37,14 +38,7 @@ export const io = new Server(server, {
 });
 
 simulatorService.attachIO(io);
-
-io.on('connection', (socket) => {
-  console.log(`[socket.io] client connected: ${socket.id}`);
-
-  socket.on('disconnect', () => {
-    console.log(`[socket.io] client disconnected: ${socket.id}`);
-  });
-});
+attachMatchSocketHandlers(io);
 
 seedAdminIfConfigured()
   .then(async () => {

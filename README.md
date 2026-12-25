@@ -50,6 +50,13 @@ npm run dev:server   # http://localhost:5000 (GET /api/health)
 npm run dev:client   # http://localhost:5173
 ```
 
+## Realtime Architecture (Socket.IO)
+- Clients emit `match:join` with `{ matchId, since }` (plus optional JWT in `socket.handshake.auth.token`).
+- Before querying persisted deliveries, the server registers the client in `replaying: true` mode with an empty `buffer[]` so no live ball emitted during DB replay is lost.
+- The server replays all balls where `sequenceNumber > since` in ascending order, flushes buffered live balls sorted by `seq` while skipping duplicates (`seq <= lastSentSeq`), emits `match:ready`, and transitions to live streaming.
+- On disconnect/reconnect, `useLiveMatch.ts` automatically re-emits `match:join` with its last received `sequenceNumber` and deduplicates by `seq`.
+- REST fallback endpoint: `GET /api/matches/:id/balls?since=<sequenceNumber>`.
+
 ## Scripts
 - `npm run build` — Type-check & build both `server/` and `client/`
 - `npm run lint` — ESLint on both `server/` and `client/`

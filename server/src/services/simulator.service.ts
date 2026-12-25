@@ -1,6 +1,7 @@
 import { Ball, MatchStatus } from '@prisma/client';
 import { Server as SocketIOServer } from 'socket.io';
 import { matchRepository } from '../repositories/match.repository';
+import { broadcastLiveBall } from '../sockets/matchSocket';
 import {
   computeNextOverAndBall,
   getDeterministicOutcome,
@@ -125,13 +126,26 @@ export class SimulatorService {
 
       const scorecard = formatScorecard(updatedInnings);
 
-      if (this.io) {
-        this.io.emit('ball:new', {
-          type: 'ball',
+      const livePayload = {
+        type: 'ball' as const,
+        matchId,
+        seq: ball.sequenceNumber,
+        inningsNumber,
+        score: scorecard.runs,
+        wickets: scorecard.wickets,
+        overs: scorecard.overs,
+        runRate: scorecard.runRate,
+        ball,
+        scorecard,
+      };
+
+      // Gapless room-aware broadcast (buffers for replaying clients, dedupes by seq).
+      broadcastLiveBall(livePayload);
+
+      // Update status/innings metadata if transition occurred.
+      if (this.io && inningsDone) {
+        this.io.to(`match:${matchId}`).emit('match:state', {
           matchId,
-          seq: ball.sequenceNumber,
-          ball,
-          scorecard,
           matchStatus: nextStatus,
           currentInnings: nextInnings,
         });
