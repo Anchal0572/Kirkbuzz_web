@@ -13,7 +13,7 @@ export function createApp(): Express {
 
   app.use(securityHeaders);
   app.use(cors({ origin: env.clientOrigin, credentials: true }));
-  app.use(express.json());
+  app.use(express.json({ limit: '100kb' }));
 
   app.use('/api', healthRoutes);
   app.use('/api/auth', authRoutes);

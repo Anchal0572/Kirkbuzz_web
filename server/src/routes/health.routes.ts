@@ -5,12 +5,12 @@ import { checkDatabaseConnection } from '../config/prisma';
 const router = Router();
 
 router.get('/health', async (_req: Request, res: Response) => {
-  const dbConnected = await checkDatabaseConnection();
+  const dbConnected = env.databaseUrl.trim() ? await checkDatabaseConnection() : false;
 
   res.status(200).json({
     status: 'ok',
     service: 'krikbuzz-live-ts-server',
-    database: dbConnected ? 'connected' : 'disconnected',
+    database: dbConnected ? 'connected' : env.databaseUrl.trim() ? 'disconnected' : 'memory-fallback',
     environment: env.nodeEnv,
     timestamp: new Date().toISOString(),
   });

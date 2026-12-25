@@ -1,82 +1,56 @@
-# Krikbuzz Live — TypeScript Foundation
+# Krikbuzz Live — AI-Powered Real-Time Cricket Match Centre
 
-Clean, modular foundation for **Krikbuzz Live – AI Powered Real-Time Cricket Match Centre**.
+A full-stack, real-time cricket match centre featuring an automatic ball-by-ball simulator, gapless Socket.IO streaming, over-by-over predictions with live leaderboard, moderated fan chat, async Gemini AI commentary, and a DB-grounded **Ask the Match** assistant.
 
 ## Tech Stack
-- **Frontend (`client/`)**: React, Vite, TypeScript, Tailwind CSS v4, Axios, Socket.IO Client
-- **Backend (`server/`)**: Node.js, Express, TypeScript, PostgreSQL, Prisma ORM, Socket.IO
-- **Auth & AI (configured in `.env.example`)**: JWT, `bcryptjs`, Gemini API
-- **Tooling**: ESLint, Prettier
+- **Frontend (`client/`):** React 19, Vite, TypeScript, Tailwind CSS v4, React Router, Axios, Socket.IO Client, Lucide Icons
+- **Backend (`server/`):** Node.js, Express, TypeScript, Socket.IO, PostgreSQL, Prisma ORM (with in-memory fallback when `DATABASE_URL` is unset), JWT, `bcryptjs`
+- **AI:** Google Gemini API (`gemini-2.5-flash` configurable via `GEMINI_MODEL`)
+- **Quality:** ESLint, Prettier, `node:test` (`tsx --test`), end-to-end API audit script, 50-client Socket.IO load script
 
-## Folder Structure
-```
-Krikbuzz_project/
-├── client/
-│   ├── src/
-│   │   ├── api/client.ts          # Axios client + interceptors
-│   │   ├── hooks/useSocketStatus.ts
-│   │   ├── App.tsx                # Responsive application shell
-│   │   ├── main.tsx
-│   │   └── index.css              # Tailwind CSS entry
-│   ├── eslint.config.mjs
-│   ├── package.json
-│   ├── tsconfig.json
-│   └── vite.config.ts
-├── server/
-│   ├── prisma/schema.prisma       # PostgreSQL Prisma schema
-│   ├── src/
-│   │   ├── config/env.ts
-│   │   ├── middlewares/errorHandler.ts
-│   │   ├── routes/health.routes.ts
-│   │   ├── app.ts
-│   │   └── index.ts               # Express + Socket.IO entry
-│   ├── eslint.config.mjs
-│   ├── package.json
-│   └── tsconfig.json
-├── .env.example
-├── .gitignore
-├── .prettierrc
-└── package.json
-```
+## Quick Start
 
-## Setup & Run
 ```bash
-cd krikbuzz-ts
 cp .env.example .env
 npm run install:all
 
-# Run in separate terminals
-npm run dev:server   # http://localhost:5000 (GET /api/health)
-npm run dev:client   # http://localhost:5173
+# Terminal 1 — Backend (http://localhost:5000)
+npm run dev:server
+
+# Terminal 2 — Frontend (http://localhost:5173)
+npm run dev:client
 ```
 
-## Realtime Architecture (Socket.IO)
-- Clients emit `match:join` with `{ matchId, since }` (plus optional JWT in `socket.handshake.auth.token`).
-- Before querying persisted deliveries, the server registers the client in `replaying: true` mode with an empty `buffer[]` so no live ball emitted during DB replay is lost.
-- The server replays all balls where `sequenceNumber > since` in ascending order, flushes buffered live balls sorted by `seq` while skipping duplicates (`seq <= lastSentSeq`), emits `match:ready`, and transitions to live streaming.
-- On disconnect/reconnect, `useLiveMatch.ts` automatically re-emits `match:join` with its last received `sequenceNumber` and deduplicates by `seq`.
-- REST fallback endpoint: `GET /api/matches/:id/balls?since=<sequenceNumber>`.
+## Database Setup (PostgreSQL + Prisma)
+```bash
+# Set DATABASE_URL in .env first
+npm run prisma:validate --prefix server
+npm run prisma:generate --prefix server
+npm run prisma:migrate --prefix server -- --name init
+npm run prisma:seed --prefix server
+```
+
+## Key Features
+| Feature | Status | Notes |
+|---|---|---|
+| M1 Auth & RBAC (`FAN` / `ADMIN`) | PASS | `bcryptjs`, JWT, server-side role enforcement, production `JWT_SECRET` guard |
+| M2 Live Match Simulator & Balls | PASS | Deterministic 2.5s simulator, strict `sequenceNumber`, legal overs/CRR |
+| M3 Realtime Socket.IO Streaming | PASS | 50-client test: `orderErrors=0`, `maxLatencyMs=19ms`, gapless reconnect replay |
+| M4 Predictions & Leaderboard | PASS | `0-5`, `6-10`, `11+`, locked once over starts, 10/0 scoring, idempotent |
+| M5 Moderated Fan Chat | PASS | Realtime rooms, 5/10s rate limit (`429`), whole-word + AI moderation (`422`), admin controls |
+| M6 Gemini AI Commentary & Ask the Match | PASS | Async fire-and-forget commentary, DB-grounded Q&A, refusal/fallback guards |
+| M7 Mobile UI & Accessibility | PARTIAL | Responsive dark UI, loading/empty/error states, ARIA labels; automated frontend tests not yet added |
 
 ## Scripts
-- `npm run build` — Type-check & build both `server/` and `client/`
-- `npm run lint` — ESLint on both `server/` and `client/`
-- `npm run format` — Prettier format on both `server/` and `client/`
+- `npm run build` — Build both `server/` and `client/`
+- `npm run lint` — Run ESLint on `server/` and `client/`
+- `npm test --prefix server` — Run all unit tests (26 tests, 5 suites)
+- `node server/scripts/auditApi.mjs` — Run end-to-end API audit (11/11 checks)
+- `node server/scripts/testRealtime50.mjs` — Run 50-client Socket.IO latency & replay test
 
-## PostgreSQL & Prisma Setup
-1. Set `DATABASE_URL` in `.env` (never commit `.env`):
-   ```env
-   DATABASE_URL="postgresql://postgres:postgres@localhost:5432/krikbuzz_live?schema=public"
-   ```
-2. Validate schema & generate Prisma client:
-   ```bash
-   npm run prisma:validate --prefix server
-   npm run prisma:generate --prefix server
-   ```
-3. Run migrations (creates all 7 tables + indexes + constraints):
-   ```bash
-   npm run prisma:migrate --prefix server -- --name init
-   ```
-4. Seed sample users (`admin@krikbuzz.live`, `fan@krikbuzz.live`), matches, innings, balls, and AI commentary:
-   ```bash
-   npm run prisma:seed --prefix server
-   ```
+## Documentation
+- [ARCHITECTURE.md](ARCHITECTURE.md)
+- [API_DOCUMENTATION.md](API_DOCUMENTATION.md)
+- [TESTING.md](TESTING.md)
+- [AI_USAGE.md](AI_USAGE.md)
+- [DEPLOYMENT.md](DEPLOYMENT.md)
