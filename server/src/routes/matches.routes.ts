@@ -2,11 +2,12 @@ import { ModerationStatus, UserRole } from '@prisma/client';
 import { Request, Response, Router } from 'express';
 import { isPrismaUniqueError } from '../config/prisma';
 import { AuthenticatedRequest, requireAuth, requireRole } from '../middlewares/auth.middleware';
-import { chatRateLimiter } from '../middlewares/rateLimit.middleware';
+import { askRateLimiter, chatRateLimiter } from '../middlewares/rateLimit.middleware';
 import { aiCommentaryRepository } from '../repositories/aiCommentary.repository';
 import { chatRepository } from '../repositories/chat.repository';
 import { matchRepository } from '../repositories/match.repository';
 import { predictionRepository } from '../repositories/prediction.repository';
+import { askMatchService, sanitizeQuestion } from '../services/askMatch.service';
 import { matchService } from '../services/match.service';
 import { moderateChatMessage, sanitizeMessageText } from '../services/moderation.service';
 import {
@@ -196,6 +197,38 @@ router.post(
     }
   },
 );
+
+// Public (rate-limited): grounded Ask the Match AI endpoint
+router.post('/:id/ask', askRateLimiter, async (req: Request, res: Response) => {
+  try {
+    const matchId = String(req.params.id);
+    const rawQuestion = (req.body as { question?: unknown } | undefined)?.question;
+    if (typeof rawQuestion !== 'string') {
+      res.status(400).json({ error: 'A question string is required' });
+      return;
+    }
+
+    const question = sanitizeQuestion(rawQuestion);
+    if (question.length === 0 || question.length > 300) {
+      res.status(400).json({ error: 'Question must be between 1 and 300 characters' });
+      return;
+    }
+
+    const result = await askMatchService.ask(matchId, question);
+    if (!result) {
+      res.status(404).json({ error: 'Match not found' });
+      return;
+    }
+
+    res.status(200).json({
+      answer: result.answer,
+      intent: result.intent,
+      source: result.source,
+    });
+  } catch {
+    res.status(500).json({ error: 'Failed to answer question' });
+  }
+});
 
 // Public: recent AI-generated commentaries for this match (keyed by ballId on client)
 router.get('/:id/commentary', async (req: Request, res: Response) => {

@@ -59,3 +59,34 @@ export function chatRateLimiter(req: Request, res: Response, next: NextFunction)
   chatRequestsByUser.set(userId, recent);
   next();
 }
+
+const ASK_WINDOW_MS = 30_000;
+const ASK_MAX_REQUESTS = 10;
+const askRequestsByKey = new Map<string, number[]>();
+
+export function resetAskRateLimit(): void {
+  askRequestsByKey.clear();
+}
+
+/**
+ * Rate limits Ask the Match endpoint: max 10 requests per 30 seconds per user/IP.
+ */
+export function askRateLimiter(req: Request, res: Response, next: NextFunction): void {
+  const userId = (req as Request & { user?: { id?: string } }).user?.id;
+  const key = userId || req.ip || req.socket.remoteAddress || 'unknown';
+  const now = Date.now();
+  const cutoff = now - ASK_WINDOW_MS;
+  const recent = (askRequestsByKey.get(key) ?? []).filter((ts) => ts > cutoff);
+
+  if (recent.length >= ASK_MAX_REQUESTS) {
+    askRequestsByKey.set(key, recent);
+    res.status(429).json({
+      error: 'Too many questions. Please wait a few seconds before asking again.',
+    });
+    return;
+  }
+
+  recent.push(now);
+  askRequestsByKey.set(key, recent);
+  next();
+}
