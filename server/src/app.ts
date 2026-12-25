@@ -6,6 +6,7 @@ import { securityHeaders } from './middlewares/securityHeaders';
 import adminRoutes from './routes/admin.routes';
 import authRoutes from './routes/auth.routes';
 import healthRoutes from './routes/health.routes';
+import matchRoutes from './routes/matches.routes';
 
 export function createApp(): Express {
   const app = express();
@@ -17,6 +18,7 @@ export function createApp(): Express {
   app.use('/api', healthRoutes);
   app.use('/api/auth', authRoutes);
   app.use('/api/admin', adminRoutes);
+  app.use('/api/matches', matchRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

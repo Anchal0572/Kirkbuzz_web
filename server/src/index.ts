@@ -4,7 +4,9 @@ import bcrypt from 'bcryptjs';
 import { Server } from 'socket.io';
 import { createApp } from './app';
 import { env } from './config/env';
+import { matchRepository } from './repositories/match.repository';
 import { userRepository } from './repositories/user.repository';
+import { simulatorService } from './services/simulator.service';
 
 async function seedAdminIfConfigured(): Promise<void> {
   if (!env.adminEmail || !env.adminPassword) return;
@@ -34,6 +36,8 @@ export const io = new Server(server, {
   },
 });
 
+simulatorService.attachIO(io);
+
 io.on('connection', (socket) => {
   console.log(`[socket.io] client connected: ${socket.id}`);
 
@@ -42,8 +46,16 @@ io.on('connection', (socket) => {
   });
 });
 
-seedAdminIfConfigured().finally(() => {
-  server.listen(env.port, () => {
-    console.log(`Krikbuzz Live (TS) server running at http://localhost:${env.port}`);
+seedAdminIfConfigured()
+  .then(async () => {
+    await matchRepository.ensureDemoMatch();
+    simulatorService.start('demo', 2500);
+  })
+  .catch((err) => {
+    console.warn('[startup] demo simulator init warning:', (err as Error).message);
+  })
+  .finally(() => {
+    server.listen(env.port, () => {
+      console.log(`Krikbuzz Live (TS) server running at http://localhost:${env.port}`);
+    });
   });
-});

@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { AuthProvider } from './context/AuthContext';
+import { AdminSimulatorPage } from './pages/AdminSimulatorPage';
 import { AIAssistantPage } from './pages/AIAssistantPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { FanChatPage } from './pages/FanChatPage';
@@ -48,6 +49,14 @@ export function App() {
             element={
               <ProtectedRoute>
                 <ProfilePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin"
+            element={
+              <ProtectedRoute>
+                <AdminSimulatorPage />
               </ProtectedRoute>
             }
           />

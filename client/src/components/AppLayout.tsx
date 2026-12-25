@@ -3,6 +3,7 @@ import {
   LayoutDashboard,
   MessageSquare,
   Radio,
+  Shield,
   Trophy,
   User,
 } from 'lucide-react';
@@ -16,6 +17,7 @@ const SIDEBAR_ITEMS = [
   { to: '/predictions', label: 'Predictions', icon: Trophy },
   { to: '/chat', label: 'Fan Chat', icon: MessageSquare },
   { to: '/assistant', label: 'AI Assistant', icon: Bot },
+  { to: '/admin', label: 'Admin Sim', icon: Shield },
   { to: '/profile', label: 'Profile', icon: User },
 ];
 
