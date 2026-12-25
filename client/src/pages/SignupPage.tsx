@@ -1,15 +1,19 @@
+import axios from 'axios';
 import { Zap } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
 export function SignupPage() {
   const navigate = useNavigate();
+  const { signup } = useAuth();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (name.trim().length < 2) {
       setError('Name must be at least 2 characters.');
@@ -19,8 +23,21 @@ export function SignupPage() {
       setError('Enter a valid email and password (min 8 characters).');
       return;
     }
+
     setError('');
-    navigate('/dashboard');
+    setSubmitting(true);
+    try {
+      await signup(name.trim(), email.trim(), password);
+      navigate('/dashboard', { replace: true });
+    } catch (err) {
+      if (axios.isAxiosError(err)) {
+        setError(err.response?.data?.error || 'Signup failed. Please try again.');
+      } else {
+        setError('Unable to create account. Please try again.');
+      }
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -103,9 +120,10 @@ export function SignupPage() {
 
           <button
             type="submit"
-            className="w-full rounded-xl bg-yellow-400 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-yellow-300"
+            disabled={submitting}
+            className="w-full rounded-xl bg-yellow-400 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-yellow-300 disabled:opacity-60"
           >
-            Create Account
+            {submitting ? 'Creating account...' : 'Create Account'}
           </button>
         </form>
 

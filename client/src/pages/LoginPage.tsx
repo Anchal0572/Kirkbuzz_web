@@ -1,21 +1,42 @@
+import axios from 'axios';
 import { Zap } from 'lucide-react';
 import { FormEvent, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const { login } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  function handleSubmit(e: FormEvent) {
+  const redirectTo =
+    (location.state as { from?: string } | null)?.from || '/dashboard';
+
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!email.includes('@') || password.length < 6) {
-      setError('Enter a valid email and password (min 6 characters).');
+    if (!email.includes('@') || !password.trim()) {
+      setError('Enter a valid email and password.');
       return;
     }
+
     setError('');
-    navigate('/dashboard');
+    setSubmitting(true);
+    try {
+      await login(email.trim(), password);
+      navigate(redirectTo, { replace: true });
+    } catch (err) {
+      if (axios.isAxiosError(err)) {
+        setError(err.response?.data?.error || 'Invalid email or password.');
+      } else {
+        setError('Unable to sign in. Please try again.');
+      }
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -82,9 +103,10 @@ export function LoginPage() {
 
           <button
             type="submit"
-            className="w-full rounded-xl bg-yellow-400 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-yellow-300"
+            disabled={submitting}
+            className="w-full rounded-xl bg-yellow-400 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-yellow-300 disabled:opacity-60"
           >
-            Sign In
+            {submitting ? 'Signing in...' : 'Sign In'}
           </button>
         </form>
 

@@ -2,15 +2,21 @@ import cors from 'cors';
 import express, { Express } from 'express';
 import { env } from './config/env';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler';
+import { securityHeaders } from './middlewares/securityHeaders';
+import adminRoutes from './routes/admin.routes';
+import authRoutes from './routes/auth.routes';
 import healthRoutes from './routes/health.routes';
 
 export function createApp(): Express {
   const app = express();
 
-  app.use(cors({ origin: env.clientOrigin }));
+  app.use(securityHeaders);
+  app.use(cors({ origin: env.clientOrigin, credentials: true }));
   app.use(express.json());
 
   app.use('/api', healthRoutes);
+  app.use('/api/auth', authRoutes);
+  app.use('/api/admin', adminRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

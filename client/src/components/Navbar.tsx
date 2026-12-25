@@ -1,6 +1,7 @@
-import { Menu, X, Zap } from 'lucide-react';
+import { LogOut, Menu, User, X, Zap } from 'lucide-react';
 import { useState } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
 const NAV_LINKS = [
   { to: '/dashboard', label: 'Dashboard' },
@@ -12,6 +13,14 @@ const NAV_LINKS = [
 
 export function Navbar() {
   const [open, setOpen] = useState(false);
+  const { isAuthenticated, user, logout } = useAuth();
+  const navigate = useNavigate();
+
+  async function handleLogout() {
+    await logout();
+    setOpen(false);
+    navigate('/');
+  }
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-[#050811]/90 backdrop-blur-md">
@@ -49,18 +58,41 @@ export function Navbar() {
         </nav>
 
         <div className="hidden items-center gap-2 md:flex">
-          <Link
-            to="/login"
-            className="rounded-lg border border-slate-700 px-3.5 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-slate-500 hover:text-white"
-          >
-            Login
-          </Link>
-          <Link
-            to="/signup"
-            className="rounded-lg bg-yellow-400 px-3.5 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-yellow-300"
-          >
-            Sign Up
-          </Link>
+          {isAuthenticated && user ? (
+            <>
+              <Link
+                to="/profile"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-emerald-500/50"
+              >
+                <User className="h-3.5 w-3.5 text-emerald-400" />
+                {user.name}
+              </Link>
+              <button
+                type="button"
+                onClick={handleLogout}
+                aria-label="Log out"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:border-rose-500/50 hover:text-rose-300"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                Logout
+              </button>
+            </>
+          ) : (
+            <>
+              <Link
+                to="/login"
+                className="rounded-lg border border-slate-700 px-3.5 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-slate-500 hover:text-white"
+              >
+                Login
+              </Link>
+              <Link
+                to="/signup"
+                className="rounded-lg bg-yellow-400 px-3.5 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-yellow-300"
+              >
+                Sign Up
+              </Link>
+            </>
+          )}
         </div>
 
         <button
@@ -91,20 +123,41 @@ export function Navbar() {
               </NavLink>
             ))}
             <div className="mt-2 grid grid-cols-2 gap-2 border-t border-slate-800 pt-3">
-              <Link
-                to="/login"
-                onClick={() => setOpen(false)}
-                className="rounded-lg border border-slate-700 py-2 text-center text-xs font-semibold text-slate-200"
-              >
-                Login
-              </Link>
-              <Link
-                to="/signup"
-                onClick={() => setOpen(false)}
-                className="rounded-lg bg-yellow-400 py-2 text-center text-xs font-bold text-slate-950"
-              >
-                Sign Up
-              </Link>
+              {isAuthenticated ? (
+                <>
+                  <Link
+                    to="/profile"
+                    onClick={() => setOpen(false)}
+                    className="rounded-lg border border-slate-700 py-2 text-center text-xs font-semibold text-slate-200"
+                  >
+                    Profile
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="rounded-lg border border-rose-500/40 py-2 text-center text-xs font-semibold text-rose-300"
+                  >
+                    Logout
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Link
+                    to="/login"
+                    onClick={() => setOpen(false)}
+                    className="rounded-lg border border-slate-700 py-2 text-center text-xs font-semibold text-slate-200"
+                  >
+                    Login
+                  </Link>
+                  <Link
+                    to="/signup"
+                    onClick={() => setOpen(false)}
+                    className="rounded-lg bg-yellow-400 py-2 text-center text-xs font-bold text-slate-950"
+                  >
+                    Sign Up
+                  </Link>
+                </>
+              )}
             </div>
           </nav>
         </div>

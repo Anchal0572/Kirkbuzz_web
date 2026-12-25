@@ -1,7 +1,17 @@
-import { Award, Flame, Shield, Trophy, User } from 'lucide-react';
+import { Award, Flame, LogOut, Shield, Trophy, User } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { AppLayout } from '../components/AppLayout';
+import { useAuth } from '../context/AuthContext';
 
 export function ProfilePage() {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+
+  async function handleLogout() {
+    await logout();
+    navigate('/');
+  }
+
   return (
     <AppLayout>
       <div className="space-y-6">
@@ -11,14 +21,23 @@ export function ProfilePage() {
               <User className="h-8 w-8" />
             </span>
             <div>
-              <h1 className="text-xl font-black text-white">Anchal Keshri</h1>
-              <p className="text-xs text-slate-400">fan@krikbuzz.live</p>
+              <h1 className="text-xl font-black text-white">{user?.name || 'Guest Fan'}</h1>
+              <p className="text-xs text-slate-400">{user?.email || '—'}</p>
               <span className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-yellow-400/40 bg-yellow-400/10 px-2.5 py-0.5 text-[10px] font-bold uppercase text-yellow-300">
                 <Shield className="h-3 w-3" />
-                Fan Account
+                {user?.role || 'FAN'} Account
               </span>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-950/40 px-4 py-2 text-xs font-bold text-rose-200 transition hover:bg-rose-950/70"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            Logout
+          </button>
         </section>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
