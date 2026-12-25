@@ -54,3 +54,22 @@ npm run dev:client   # http://localhost:5173
 - `npm run build` — Type-check & build both `server/` and `client/`
 - `npm run lint` — ESLint on both `server/` and `client/`
 - `npm run format` — Prettier format on both `server/` and `client/`
+
+## PostgreSQL & Prisma Setup
+1. Set `DATABASE_URL` in `.env` (never commit `.env`):
+   ```env
+   DATABASE_URL="postgresql://postgres:postgres@localhost:5432/krikbuzz_live?schema=public"
+   ```
+2. Validate schema & generate Prisma client:
+   ```bash
+   npm run prisma:validate --prefix server
+   npm run prisma:generate --prefix server
+   ```
+3. Run migrations (creates all 7 tables + indexes + constraints):
+   ```bash
+   npm run prisma:migrate --prefix server -- --name init
+   ```
+4. Seed sample users (`admin@krikbuzz.live`, `fan@krikbuzz.live`), matches, innings, balls, and AI commentary:
+   ```bash
+   npm run prisma:seed --prefix server
+   ```
