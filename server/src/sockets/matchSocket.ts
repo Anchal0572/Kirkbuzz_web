@@ -1,8 +1,9 @@
-import { Ball } from '@prisma/client';
+import { Ball, ModerationStatus } from '@prisma/client';
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
 import { matchRepository } from '../repositories/match.repository';
+import { ChatMessageWithUser } from '../repositories/chat.repository';
 import { formatScorecard, ScorecardSummary } from '../services/match.service';
 
 export interface LiveBallPayload {
@@ -28,6 +29,38 @@ interface ClientSubscription {
 
 const subscriptionsByMatch = new Map<string, Set<ClientSubscription>>();
 const socketSubs = new WeakMap<Socket, Map<string, ClientSubscription>>();
+let ioInstance: SocketIOServer | null = null;
+
+export function getOnlineCount(matchId: string): number {
+  return subscriptionsByMatch.get(matchId)?.size ?? 0;
+}
+
+function emitOnlineCount(matchId: string): void {
+  if (!ioInstance) return;
+  ioInstance.to(`match:${matchId}`).emit('match:online', {
+    matchId,
+    count: getOnlineCount(matchId),
+  });
+}
+
+export function emitChatMessage(matchId: string, message: ChatMessageWithUser): void {
+  if (!ioInstance) return;
+  ioInstance.to(`match:${matchId}`).emit('chat:message', {
+    matchId,
+    message,
+  });
+}
+
+export function emitChatModerated(
+  matchId: string,
+  payload: { messageId: string; moderationStatus: ModerationStatus },
+): void {
+  if (!ioInstance) return;
+  ioInstance.to(`match:${matchId}`).emit('chat:moderated', {
+    matchId,
+    ...payload,
+  });
+}
 
 function getSubMap(socket: Socket): Map<string, ClientSubscription> {
   let map = socketSubs.get(socket);
@@ -51,14 +84,19 @@ function addSubscription(matchId: string, sub: ClientSubscription): void {
 function removeSocketFromAllMatches(socket: Socket): void {
   const map = socketSubs.get(socket);
   if (!map) return;
+  const affectedMatches: string[] = [];
   for (const [matchId, sub] of map.entries()) {
     const set = subscriptionsByMatch.get(matchId);
     if (set) {
       set.delete(sub);
       if (set.size === 0) subscriptionsByMatch.delete(matchId);
+      affectedMatches.push(matchId);
     }
   }
   map.clear();
+  for (const matchId of affectedMatches) {
+    emitOnlineCount(matchId);
+  }
 }
 
 function sendIfNew(sub: ClientSubscription, payload: LiveBallPayload): void {
@@ -86,6 +124,7 @@ export function broadcastLiveBall(payload: LiveBallPayload): void {
 }
 
 export function attachMatchSocketHandlers(io: SocketIOServer): void {
+  ioInstance = io;
   io.on('connection', (socket: Socket) => {
     // Optionally decode JWT if provided (never blocks public viewing of demo match).
     const rawToken = socket.handshake.auth?.token;
@@ -123,6 +162,7 @@ export function attachMatchSocketHandlers(io: SocketIOServer): void {
       // Register BEFORE async DB query so live balls arriving during replay are buffered.
       socket.join(`match:${matchId}`);
       addSubscription(matchId, sub);
+      emitOnlineCount(matchId);
 
       try {
         const match = await matchRepository.findById(matchId);

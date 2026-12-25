@@ -1,10 +1,13 @@
-import { UserRole } from '@prisma/client';
+import { ModerationStatus, UserRole } from '@prisma/client';
 import { Request, Response, Router } from 'express';
 import { isPrismaUniqueError } from '../config/prisma';
 import { AuthenticatedRequest, requireAuth, requireRole } from '../middlewares/auth.middleware';
+import { chatRateLimiter } from '../middlewares/rateLimit.middleware';
+import { chatRepository } from '../repositories/chat.repository';
 import { matchRepository } from '../repositories/match.repository';
 import { predictionRepository } from '../repositories/prediction.repository';
 import { matchService } from '../services/match.service';
+import { moderateChatMessage, sanitizeMessageText } from '../services/moderation.service';
 import {
   formatBucketLabel,
   getNextOpenOver,
@@ -12,6 +15,7 @@ import {
   predictionService,
 } from '../services/prediction.service';
 import { simulatorService } from '../services/simulator.service';
+import { emitChatMessage, emitChatModerated, getOnlineCount } from '../sockets/matchSocket';
 
 const router = Router();
 
@@ -188,6 +192,122 @@ router.post(
         return;
       }
       res.status(500).json({ error: 'Failed to submit prediction' });
+    }
+  },
+);
+
+// Public: recent approved chat messages + online count
+router.get('/:id/chat', async (req: Request, res: Response) => {
+  try {
+    const matchId = String(req.params.id);
+    const match = await matchRepository.findById(matchId);
+    if (!match) {
+      res.status(404).json({ error: 'Match not found' });
+      return;
+    }
+    const messages = await chatRepository.findRecentByMatch(matchId, 50);
+    res.status(200).json({ messages, onlineCount: getOnlineCount(matchId) });
+  } catch {
+    res.status(500).json({ error: 'Failed to load chat messages' });
+  }
+});
+
+// Protected: post a chat message (5/10s rate limit, sanitize XSS, local + AI moderation)
+router.post(
+  '/:id/chat',
+  requireAuth,
+  chatRateLimiter,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const matchId = String(req.params.id);
+      const match = await matchRepository.findById(matchId);
+      if (!match) {
+        res.status(404).json({ error: 'Match not found' });
+        return;
+      }
+
+      const rawText = (req.body as { text?: unknown; message?: unknown } | undefined)?.text ??
+        (req.body as { text?: unknown; message?: unknown } | undefined)?.message;
+      if (typeof rawText !== 'string') {
+        res.status(400).json({ error: 'Message text is required' });
+        return;
+      }
+
+      const sanitized = sanitizeMessageText(rawText);
+      if (sanitized.length === 0 || sanitized.length > 300) {
+        res.status(400).json({ error: 'Message must be between 1 and 300 characters' });
+        return;
+      }
+
+      const moderation = await moderateChatMessage(sanitized);
+      if (!moderation.allowed) {
+        res.status(422).json({
+          error: moderation.reason || 'Message blocked by chat moderation',
+          source: moderation.source,
+        });
+        return;
+      }
+
+      const message = await chatRepository.create({
+        userId: req.user!.id,
+        userName: req.user!.name,
+        matchId,
+        message: sanitized,
+        moderationStatus: ModerationStatus.APPROVED,
+      });
+
+      emitChatMessage(matchId, message);
+      res.status(201).json({ message });
+    } catch {
+      res.status(500).json({ error: 'Failed to send chat message' });
+    }
+  },
+);
+
+// ADMIN ONLY: moderate an existing chat message
+router.patch(
+  '/:id/chat/:messageId/moderate',
+  requireAuth,
+  requireRole(UserRole.ADMIN),
+  async (req: Request, res: Response) => {
+    try {
+      const matchId = String(req.params.id);
+      const messageId = String(req.params.messageId);
+      const status = String(
+        (req.body as { moderationStatus?: unknown; status?: unknown } | undefined)
+          ?.moderationStatus ??
+          (req.body as { moderationStatus?: unknown; status?: unknown } | undefined)?.status ??
+          '',
+      ).toUpperCase();
+
+      if (
+        status !== ModerationStatus.APPROVED &&
+        status !== ModerationStatus.FLAGGED &&
+        status !== ModerationStatus.BLOCKED
+      ) {
+        res.status(400).json({
+          error: 'moderationStatus must be APPROVED, FLAGGED, or BLOCKED',
+        });
+        return;
+      }
+
+      const updated = await chatRepository.updateModerationStatus(
+        messageId,
+        status as ModerationStatus,
+      );
+      if (!updated) {
+        res.status(404).json({ error: 'Chat message not found' });
+        return;
+      }
+
+      emitChatModerated(matchId, {
+        messageId: updated.id,
+        moderationStatus: updated.moderationStatus,
+      });
+
+      res.status(200).json({ message: updated });
+    } catch {
+      res.status(500).json({ error: 'Failed to moderate message' });
     }
   },
 );
