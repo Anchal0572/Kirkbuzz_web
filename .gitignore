@@ -3,20 +3,18 @@ node_modules/
 client/node_modules/
 server/node_modules/
 
-# Environment variables (never commit real secrets)
+# Environment variables
 .env
 .env.local
 .env.*.local
 
-# Production builds
+# Build outputs
 dist/
 client/dist/
+server/dist/
 
-# Test coverage & logs
-coverage/
+# Logs & OS
 *.log
 npm-debug.log*
-
-# OS files
 .DS_Store
 Thumbs.db

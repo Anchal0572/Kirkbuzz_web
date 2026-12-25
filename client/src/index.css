@@ -1,10 +1,1 @@
 @import "tailwindcss";
-
-@layer base {
-  button:focus-visible,
-  input:focus-visible,
-  a:focus-visible {
-    outline: 2px solid #34d399;
-    outline-offset: 2px;
-  }
-}
