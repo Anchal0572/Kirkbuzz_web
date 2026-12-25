@@ -2,6 +2,7 @@ import { Ball, MatchStatus } from '@prisma/client';
 import { Server as SocketIOServer } from 'socket.io';
 import { matchRepository } from '../repositories/match.repository';
 import { broadcastLiveBall } from '../sockets/matchSocket';
+import { aiCommentaryService, getPlayersForBall } from './aiCommentary.service';
 import {
   computeNextOverAndBall,
   getDeterministicOutcome,
@@ -142,6 +143,26 @@ export class SimulatorService {
 
       // Gapless room-aware broadcast (buffers for replaying clients, dedupes by seq).
       broadcastLiveBall(livePayload);
+
+      // Fire-and-forget AI commentary: never blocks the live scoreboard or ball feed.
+      const { batterName, bowlerName } = getPlayersForBall(ball.sequenceNumber);
+      void aiCommentaryService.generateAndBroadcastAsync({
+        matchId,
+        ballId: ball.id,
+        matchTitle: match.title,
+        battingTeam,
+        bowlingTeam,
+        batterName,
+        bowlerName,
+        runs: ball.runs,
+        extras: ball.extras,
+        wicket: ball.wicket,
+        eventType: ball.eventType,
+        score: scorecard.runs,
+        wickets: scorecard.wickets,
+        overs: scorecard.overs,
+        fallbackCommentary: ball.commentary,
+      });
 
       // Score predictions once an over completes (6th legal ball or innings ended).
       if ((legal && ball.ballNumber === 6) || inningsDone) {

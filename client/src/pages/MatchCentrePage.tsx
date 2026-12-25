@@ -1,4 +1,4 @@
-import { Activity, Bot, MapPin, MessageSquare, Trophy, Wifi, WifiOff } from 'lucide-react';
+import { Activity, Bot, MapPin, MessageSquare, Sparkles, Trophy, Wifi, WifiOff } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AppLayout } from '../components/AppLayout';
@@ -210,11 +210,19 @@ export function MatchCentrePage() {
                         </span>
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="text-[11px] font-semibold text-yellow-400">
-                          Seq #{evt.seq} • {evt.ball.eventType}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-[11px] font-semibold text-yellow-400">
+                            Seq #{evt.seq} • {evt.ball.eventType}
+                          </p>
+                          {live.aiCommentaries[evt.ball.id] && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[9px] font-semibold text-emerald-300">
+                              <Sparkles className="h-2.5 w-2.5" />
+                              AI
+                            </span>
+                          )}
+                        </div>
                         <p className="mt-0.5 text-xs leading-relaxed text-slate-200">
-                          {evt.ball.commentary}
+                          {live.aiCommentaries[evt.ball.id] || evt.ball.commentary}
                         </p>
                       </div>
                     </li>

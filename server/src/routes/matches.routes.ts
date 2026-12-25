@@ -3,6 +3,7 @@ import { Request, Response, Router } from 'express';
 import { isPrismaUniqueError } from '../config/prisma';
 import { AuthenticatedRequest, requireAuth, requireRole } from '../middlewares/auth.middleware';
 import { chatRateLimiter } from '../middlewares/rateLimit.middleware';
+import { aiCommentaryRepository } from '../repositories/aiCommentary.repository';
 import { chatRepository } from '../repositories/chat.repository';
 import { matchRepository } from '../repositories/match.repository';
 import { predictionRepository } from '../repositories/prediction.repository';
@@ -195,6 +196,22 @@ router.post(
     }
   },
 );
+
+// Public: recent AI-generated commentaries for this match (keyed by ballId on client)
+router.get('/:id/commentary', async (req: Request, res: Response) => {
+  try {
+    const matchId = String(req.params.id);
+    const match = await matchRepository.findById(matchId);
+    if (!match) {
+      res.status(404).json({ error: 'Match not found' });
+      return;
+    }
+    const commentaries = await aiCommentaryRepository.findByMatch(matchId, 100);
+    res.status(200).json({ commentaries });
+  } catch {
+    res.status(500).json({ error: 'Failed to load AI commentary' });
+  }
+});
 
 // Public: recent approved chat messages + online count
 router.get('/:id/chat', async (req: Request, res: Response) => {

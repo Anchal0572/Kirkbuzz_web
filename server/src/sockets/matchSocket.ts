@@ -62,6 +62,17 @@ export function emitChatModerated(
   });
 }
 
+export function emitAICommentary(
+  matchId: string,
+  payload: { ballId: string; commentary: string; source: 'gemini' | 'fallback' | 'cache' },
+): void {
+  if (!ioInstance) return;
+  ioInstance.to(`match:${matchId}`).emit('commentary:ai', {
+    matchId,
+    ...payload,
+  });
+}
+
 function getSubMap(socket: Socket): Map<string, ClientSubscription> {
   let map = socketSubs.get(socket);
   if (!map) {

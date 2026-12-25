@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
-import { TOKEN_STORAGE_KEY } from '../api/client';
+import { api, TOKEN_STORAGE_KEY } from '../api/client';
 
 export type ConnectionState = 'connecting' | 'live' | 'reconnecting' | 'disconnected';
 
@@ -44,6 +44,7 @@ const socketUrl = import.meta.env.VITE_SOCKET_URL || window.location.origin;
 
 export function useLiveMatch(matchId = 'demo') {
   const [balls, setBalls] = useState<LiveBallEvent[]>([]);
+  const [aiCommentaries, setAiCommentaries] = useState<Record<string, string>>({});
   const [scorecard, setScorecard] = useState<LiveScorecard>({
     runs: 0,
     wickets: 0,
@@ -64,10 +65,27 @@ export function useLiveMatch(matchId = 'demo') {
     lastSeqRef.current = 0;
     seenSeqsRef.current = new Set();
     setBalls([]);
+    setAiCommentaries({});
     setLastSeq(0);
     setLoading(true);
     setError(null);
     setConnectionState('connecting');
+
+    // Hydrate previously stored AI commentary so late joiners see it immediately.
+    api
+      .get<{ commentaries: Array<{ ballId: string; commentary: string }> }>(
+        `/matches/${matchId}/commentary`,
+      )
+      .then((res) => {
+        const map: Record<string, string> = {};
+        for (const item of res.data.commentaries ?? []) {
+          map[item.ballId] = item.commentary;
+        }
+        setAiCommentaries((prev) => ({ ...map, ...prev }));
+      })
+      .catch(() => {
+        // Non-fatal: fallback commentary is already attached to every ball.
+      });
 
     const token = localStorage.getItem(TOKEN_STORAGE_KEY);
     const socket: Socket = io(socketUrl, {
@@ -93,6 +111,17 @@ export function useLiveMatch(matchId = 'demo') {
       setLoading(false);
       setError(payload?.error || 'Live feed error');
     });
+
+    socket.on(
+      'commentary:ai',
+      (payload: { matchId?: string; ballId?: string; commentary?: string }) => {
+        if (payload.matchId !== matchId || !payload.ballId || !payload.commentary) return;
+        setAiCommentaries((prev) => ({
+          ...prev,
+          [payload.ballId!]: payload.commentary!,
+        }));
+      },
+    );
 
     socket.on('ball:new', (evt: LiveBallEvent) => {
       if (evt.matchId !== matchId) return;
@@ -137,6 +166,7 @@ export function useLiveMatch(matchId = 'demo') {
 
   return {
     balls,
+    aiCommentaries,
     scorecard,
     inningsNumber,
     connectionState,
