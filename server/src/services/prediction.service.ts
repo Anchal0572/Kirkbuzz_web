@@ -1,5 +1,27 @@
 import { PredictionBucket } from '@prisma/client';
+import { matchRepository } from '../repositories/match.repository';
 import { predictionRepository } from '../repositories/prediction.repository';
+
+export type BucketLabel = '0-5' | '6-10' | '11+';
+
+export function parseBucket(input: unknown): PredictionBucket | null {
+  if (input === '0-5' || input === PredictionBucket.ZERO_TO_FIVE) {
+    return PredictionBucket.ZERO_TO_FIVE;
+  }
+  if (input === '6-10' || input === PredictionBucket.SIX_TO_TEN) {
+    return PredictionBucket.SIX_TO_TEN;
+  }
+  if (input === '11+' || input === PredictionBucket.ELEVEN_PLUS) {
+    return PredictionBucket.ELEVEN_PLUS;
+  }
+  return null;
+}
+
+export function formatBucketLabel(bucket: PredictionBucket): BucketLabel {
+  if (bucket === PredictionBucket.ZERO_TO_FIVE) return '0-5';
+  if (bucket === PredictionBucket.SIX_TO_TEN) return '6-10';
+  return '11+';
+}
 
 export function bucketForRuns(runs: number): PredictionBucket {
   if (runs <= 5) return PredictionBucket.ZERO_TO_FIVE;
@@ -7,26 +29,37 @@ export function bucketForRuns(runs: number): PredictionBucket {
   return PredictionBucket.ELEVEN_PLUS;
 }
 
+/**
+ * Scoring rule: 10 points for exact bucket match, 0 points otherwise.
+ */
 export function calculatePredictionPoints(
   predicted: PredictionBucket,
   actualRuns: number,
 ): number {
-  const actual = bucketForRuns(actualRuns);
-  if (predicted === actual) return 10;
+  return predicted === bucketForRuns(actualRuns) ? 10 : 0;
+}
 
-  const isAdjacent =
-    (predicted === PredictionBucket.ZERO_TO_FIVE && actual === PredictionBucket.SIX_TO_TEN) ||
-    (predicted === PredictionBucket.SIX_TO_TEN && predicted !== actual) ||
-    (predicted === PredictionBucket.ELEVEN_PLUS && actual === PredictionBucket.SIX_TO_TEN);
-
-  return isAdjacent ? 3 : 0;
+export function getNextOpenOver(currentLegalBalls: number, hasAnyBallInCurrentOver: boolean): number {
+  if (currentLegalBalls === 0 && !hasAnyBallInCurrentOver) return 1;
+  return Math.floor(currentLegalBalls / 6) + (hasAnyBallInCurrentOver || currentLegalBalls % 6 > 0 ? 2 : 1);
 }
 
 export class PredictionService {
-  async scoreCompletedOver(matchId: string, inningsId: string, targetOver: number, actualRuns: number) {
+  async scoreCompletedOver(
+    matchId: string,
+    inningsId: string,
+    targetOver: number,
+  ): Promise<number> {
     const pending = await predictionRepository.findUnscoredForOver(matchId, inningsId, targetOver);
-    let scoredCount = 0;
+    if (pending.length === 0) return 0;
 
+    const allBalls = await matchRepository.getBallsSince(matchId, 0);
+    const overBalls = allBalls.filter(
+      (b) => b.inningsId === inningsId && b.overNumber === targetOver,
+    );
+    const actualRuns = overBalls.reduce((sum, b) => sum + b.runs + b.extras, 0);
+
+    let scoredCount = 0;
     for (const pred of pending) {
       const points = calculatePredictionPoints(pred.predictedBucket, actualRuns);
       const updated = await predictionRepository.scorePrediction(pred.id, actualRuns, points);

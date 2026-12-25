@@ -10,6 +10,7 @@ import {
   SimOutcome,
 } from './cricketEngine';
 import { formatScorecard } from './match.service';
+import { predictionService } from './prediction.service';
 
 const DEFAULT_INTERVAL_MS = 2500;
 
@@ -141,6 +142,22 @@ export class SimulatorService {
 
       // Gapless room-aware broadcast (buffers for replaying clients, dedupes by seq).
       broadcastLiveBall(livePayload);
+
+      // Score predictions once an over completes (6th legal ball or innings ended).
+      if ((legal && ball.ballNumber === 6) || inningsDone) {
+        const scoredCount = await predictionService.scoreCompletedOver(
+          matchId,
+          innings.id,
+          ball.overNumber,
+        );
+        if (scoredCount > 0 && this.io) {
+          const leaderboard = await predictionService.getLeaderboard(matchId);
+          this.io.to(`match:${matchId}`).emit('leaderboard:update', {
+            matchId,
+            leaderboard,
+          });
+        }
+      }
 
       // Update status/innings metadata if transition occurred.
       if (this.io && inningsDone) {

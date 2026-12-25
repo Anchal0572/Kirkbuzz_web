@@ -1,8 +1,16 @@
 import { UserRole } from '@prisma/client';
 import { Request, Response, Router } from 'express';
-import { requireAuth, requireRole } from '../middlewares/auth.middleware';
+import { isPrismaUniqueError } from '../config/prisma';
+import { AuthenticatedRequest, requireAuth, requireRole } from '../middlewares/auth.middleware';
 import { matchRepository } from '../repositories/match.repository';
+import { predictionRepository } from '../repositories/prediction.repository';
 import { matchService } from '../services/match.service';
+import {
+  formatBucketLabel,
+  getNextOpenOver,
+  parseBucket,
+  predictionService,
+} from '../services/prediction.service';
 import { simulatorService } from '../services/simulator.service';
 
 const router = Router();
@@ -58,6 +66,131 @@ router.get('/:id/simulator/status', async (req: Request, res: Response) => {
     res.status(500).json({ error: 'Failed to get simulator status' });
   }
 });
+
+// Public: match leaderboard
+router.get('/:id/leaderboard', async (req: Request, res: Response) => {
+  try {
+    const matchId = String(req.params.id);
+    const match = await matchRepository.findById(matchId);
+    if (!match) {
+      res.status(404).json({ error: 'Match not found' });
+      return;
+    }
+    const leaderboard = await predictionService.getLeaderboard(matchId);
+    res.status(200).json({ leaderboard });
+  } catch {
+    res.status(500).json({ error: 'Failed to fetch leaderboard' });
+  }
+});
+
+// Protected: current user's predictions for this match
+router.get(
+  '/:id/predictions',
+  requireAuth,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const matchId = String(req.params.id);
+      const match = await matchRepository.findById(matchId);
+      if (!match) {
+        res.status(404).json({ error: 'Match not found' });
+        return;
+      }
+      const rows = await predictionRepository.findByUser(matchId, req.user!.id);
+      const predictions = rows.map((p) => ({
+        ...p,
+        bucket: formatBucketLabel(p.predictedBucket),
+      }));
+      res.status(200).json({ predictions });
+    } catch {
+      res.status(500).json({ error: 'Failed to fetch predictions' });
+    }
+  },
+);
+
+// Protected: submit prediction for the next unstarted over
+router.post(
+  '/:id/predictions',
+  requireAuth,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const matchId = String(req.params.id);
+      const match = await matchRepository.findById(matchId);
+      if (!match) {
+        res.status(404).json({ error: 'Match not found' });
+        return;
+      }
+
+      const body = (req.body ?? {}) as {
+        over?: unknown;
+        targetOver?: unknown;
+        bucket?: unknown;
+        predictedBucket?: unknown;
+      };
+
+      const targetOver = Number(body.targetOver ?? body.over);
+      const parsedBucket = parseBucket(body.predictedBucket ?? body.bucket);
+
+      if (!Number.isInteger(targetOver) || targetOver < 1 || targetOver > 20 || !parsedBucket) {
+        res.status(400).json({
+          error: 'Valid integer targetOver (1-20) and bucket ("0-5", "6-10", "11+") are required',
+        });
+        return;
+      }
+
+      const inningsNumber = match.currentInnings;
+      const battingTeam = inningsNumber === 1 ? match.teamA : match.teamB;
+      const bowlingTeam = inningsNumber === 1 ? match.teamB : match.teamA;
+      const innings = await matchRepository.getOrCreateInnings(
+        matchId,
+        inningsNumber,
+        battingTeam,
+        bowlingTeam,
+      );
+
+      const allBalls = await matchRepository.getBallsSince(matchId, 0);
+      const inningsBalls = allBalls.filter((b) => b.inningsId === innings.id);
+      const currentOverCandidate = Math.floor(innings.legalBalls / 6) + 1;
+      const hasAnyBallInCurrentOver = inningsBalls.some(
+        (b) => b.overNumber === currentOverCandidate,
+      );
+      const nextOpenOver = getNextOpenOver(innings.legalBalls, hasAnyBallInCurrentOver);
+
+      if (targetOver !== nextOpenOver) {
+        res.status(403).json({
+          error:
+            targetOver < nextOpenOver
+              ? `Over ${targetOver} is already locked`
+              : `Only the next unstarted over (Over ${nextOpenOver}) can be predicted`,
+        });
+        return;
+      }
+
+      // Never trust client-submitted points/actualRuns
+      const created = await predictionRepository.create({
+        userId: req.user!.id,
+        userName: req.user!.name,
+        matchId,
+        inningsId: innings.id,
+        targetOver,
+        predictedBucket: parsedBucket,
+      });
+
+      res.status(201).json({
+        prediction: {
+          ...created,
+          bucket: formatBucketLabel(created.predictedBucket),
+        },
+      });
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      if (isPrismaUniqueError(err) || code === 'P2002') {
+        res.status(409).json({ error: 'You already submitted a prediction for this over' });
+        return;
+      }
+      res.status(500).json({ error: 'Failed to submit prediction' });
+    }
+  },
+);
 
 // ADMIN ONLY: generate next ball immediately
 router.post(
