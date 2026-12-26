@@ -100,7 +100,9 @@ export async function computeMatchFacts(matchId: string): Promise<MatchFacts | n
   const battingTeam = inningsNumber === 1 ? match.teamA : match.teamB;
   const bowlingTeam = inningsNumber === 1 ? match.teamB : match.teamA;
 
-  const currentInningsMeta = match.innings.find((i) => i.inningsNumber === inningsNumber);
+  const currentInningsMeta = match.innings.find(
+    (i) => i.cycle === match.currentCycle && i.inningsNumber === inningsNumber,
+  );
   const inningsBalls = currentInningsMeta
     ? allBalls.filter((b) => b.inningsId === currentInningsMeta.id)
     : [];
@@ -182,7 +184,9 @@ export async function computeMatchFacts(matchId: string): Promise<MatchFacts | n
   const topWicketTaker =
     bowlers.length > 0 && bowlers[0].wickets > 0 ? bowlers[0] : null;
 
-  const inn1 = match.innings.find((i) => i.inningsNumber === 1);
+  const inn1 = match.innings.find(
+    (i) => i.cycle === match.currentCycle && i.inningsNumber === 1,
+  );
   const target = inningsNumber === 2 && inn1 ? inn1.runs + 1 : null;
   const runsRequired = target !== null ? Math.max(0, target - runs) : null;
   const ballsRemaining = target !== null ? Math.max(0, 120 - legalBalls) : null;

@@ -10,6 +10,7 @@ export interface LiveBallPayload {
   type: 'ball';
   matchId: string;
   seq: number;
+  cycle?: number;
   inningsNumber: number;
   score: number;
   wickets: number;

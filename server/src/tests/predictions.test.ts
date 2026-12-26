@@ -91,6 +91,7 @@ describe('Prediction rules, locking & idempotent scoring', () => {
     await matchRepository.recordBall({
       matchId,
       inningsId: inn.id,
+      cycle: 1,
       sequenceNumber: 1,
       overNumber: 1,
       ballNumber: 0,
@@ -104,6 +105,7 @@ describe('Prediction rules, locking & idempotent scoring', () => {
       await matchRepository.recordBall({
         matchId,
         inningsId: inn.id,
+        cycle: 1,
         sequenceNumber: i + 1,
         overNumber: 1,
         ballNumber: i,

@@ -7,6 +7,7 @@ import { isLegalDelivery } from '../services/cricketEngine';
 export interface CreateBallInput {
   matchId: string;
   inningsId: string;
+  cycle: number;
   sequenceNumber: number;
   overNumber: number;
   ballNumber: number;
@@ -19,11 +20,17 @@ export interface CreateBallInput {
 
 // In-memory fallback used only when DATABASE_URL is empty locally.
 const memMatches = new Map<string, Match>();
-const memInnings = new Map<string, Innings>(); // `${matchId}:${inningsNumber}` -> Innings
+const memInnings = new Map<string, Innings>(); // `${matchId}:${cycle}:${inningsNumber}` -> Innings
 const memBalls = new Map<string, Ball[]>(); // matchId -> Ball[]
 
 function useMemory(): boolean {
   return !env.databaseUrl.trim();
+}
+
+export function resetMemoryMatches(): void {
+  memMatches.clear();
+  memInnings.clear();
+  memBalls.clear();
 }
 
 export class MatchRepository {
@@ -38,6 +45,8 @@ export class MatchRepository {
         teamB: 'AUS',
         status: MatchStatus.LIVE,
         currentInnings: 1,
+        currentCycle: 1,
+        simulatorEnabled: true,
         createdAt: new Date(),
       };
       memMatches.set('demo', demo);
@@ -54,6 +63,8 @@ export class MatchRepository {
         teamB: 'AUS',
         status: MatchStatus.LIVE,
         currentInnings: 1,
+        currentCycle: 1,
+        simulatorEnabled: true,
       },
     });
   }
@@ -77,19 +88,37 @@ export class MatchRepository {
       if (!match) return null;
       const innings = Array.from(memInnings.values())
         .filter((i) => i.matchId === id)
-        .sort((a, b) => a.inningsNumber - b.inningsNumber);
+        .sort((a, b) => a.cycle - b.cycle || a.inningsNumber - b.inningsNumber);
       return { ...match, innings };
     }
 
     return prisma.match.findUnique({
       where: { id },
-      include: { innings: { orderBy: { inningsNumber: 'asc' } } },
+      include: {
+        innings: { orderBy: [{ cycle: 'asc' }, { inningsNumber: 'asc' }] },
+      },
+    });
+  }
+
+  async findSimulatorEnabledMatches(): Promise<Match[]> {
+    await this.ensureDemoMatch();
+    if (useMemory()) {
+      return Array.from(memMatches.values()).filter((m) => m.simulatorEnabled);
+    }
+    return prisma.match.findMany({
+      where: { simulatorEnabled: true },
+      orderBy: { createdAt: 'asc' },
     });
   }
 
   async updateMatchState(
     matchId: string,
-    data: { status?: MatchStatus; currentInnings?: number },
+    data: {
+      status?: MatchStatus;
+      currentInnings?: number;
+      currentCycle?: number;
+      simulatorEnabled?: boolean;
+    },
   ): Promise<Match> {
     if (useMemory()) {
       const existing = memMatches.get(matchId);
@@ -102,19 +131,62 @@ export class MatchRepository {
     return prisma.match.update({ where: { id: matchId }, data });
   }
 
+  /**
+   * Optimistic CAS transition to the next logical demo cycle.
+   * Ensures concurrent callers can never create duplicate cycles.
+   */
+  async advanceMatchCycle(matchId: string, fromCycle: number): Promise<Match> {
+    if (useMemory()) {
+      const existing = memMatches.get(matchId);
+      if (!existing) throw new Error(`Match ${matchId} not found`);
+      if (existing.currentCycle !== fromCycle) {
+        return existing;
+      }
+      const updated: Match = {
+        ...existing,
+        currentCycle: fromCycle + 1,
+        currentInnings: 1,
+        status: MatchStatus.LIVE,
+        simulatorEnabled: true,
+      };
+      memMatches.set(matchId, updated);
+      return updated;
+    }
+
+    return prisma.$transaction(async (tx) => {
+      const result = await tx.match.updateMany({
+        where: { id: matchId, currentCycle: fromCycle },
+        data: {
+          currentCycle: fromCycle + 1,
+          currentInnings: 1,
+          status: MatchStatus.LIVE,
+          simulatorEnabled: true,
+        },
+      });
+      const latest = await tx.match.findUnique({ where: { id: matchId } });
+      if (!latest) throw new Error(`Match ${matchId} not found`);
+      if (result.count === 0) {
+        return latest;
+      }
+      return latest;
+    });
+  }
+
   async getOrCreateInnings(
     matchId: string,
     inningsNumber: number,
     battingTeam: string,
     bowlingTeam: string,
+    cycle = 1,
   ): Promise<Innings> {
     if (useMemory()) {
-      const key = `${matchId}:${inningsNumber}`;
+      const key = `${matchId}:${cycle}:${inningsNumber}`;
       const existing = memInnings.get(key);
       if (existing) return existing;
       const created: Innings = {
         id: crypto.randomUUID(),
         matchId,
+        cycle,
         inningsNumber,
         battingTeam,
         bowlingTeam,
@@ -127,9 +199,11 @@ export class MatchRepository {
     }
 
     return prisma.innings.upsert({
-      where: { matchId_inningsNumber: { matchId, inningsNumber } },
+      where: {
+        matchId_cycle_inningsNumber: { matchId, cycle, inningsNumber },
+      },
       update: {},
-      create: { matchId, inningsNumber, battingTeam, bowlingTeam },
+      create: { matchId, cycle, inningsNumber, battingTeam, bowlingTeam },
     });
   }
 
@@ -139,6 +213,16 @@ export class MatchRepository {
     }
     return prisma.ball.findMany({
       where: { matchId, sequenceNumber: { gt: since } },
+      orderBy: { sequenceNumber: 'asc' },
+    });
+  }
+
+  async getBallsByCycle(matchId: string, cycle: number): Promise<Ball[]> {
+    if (useMemory()) {
+      return (memBalls.get(matchId) ?? []).filter((b) => b.cycle === cycle);
+    }
+    return prisma.ball.findMany({
+      where: { matchId, cycle },
       orderBy: { sequenceNumber: 'asc' },
     });
   }
@@ -160,7 +244,11 @@ export class MatchRepository {
     if (useMemory()) {
       const list = memBalls.get(input.matchId) ?? [];
       if (list.some((b) => b.sequenceNumber === input.sequenceNumber)) {
-        throw new Error(`Duplicate sequenceNumber ${input.sequenceNumber}`);
+        const err = new Error(`Duplicate sequenceNumber ${input.sequenceNumber}`) as Error & {
+          code?: string;
+        };
+        err.code = 'P2002';
+        throw err;
       }
       const ball: Ball = {
         id: crypto.randomUUID(),

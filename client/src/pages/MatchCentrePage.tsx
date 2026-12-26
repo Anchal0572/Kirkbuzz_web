@@ -45,6 +45,7 @@ export function MatchCentrePage() {
     isLiveDemo && live.balls.length > 0
       ? live.scorecard.runRate.toFixed(2)
       : match.crr || '—';
+  const liveBattingTeam = live.inningsNumber === 2 ? 'B' : 'A';
 
   return (
     <AppLayout>
@@ -93,11 +94,15 @@ export function MatchCentrePage() {
                 <div>
                   <p className="text-sm font-bold text-white">{match.teamA.name}</p>
                   <p className="text-xs text-slate-400">
-                    Inn {live.inningsNumber} • Overs: {displayOvers}
+                    {isLiveDemo && liveBattingTeam === 'A'
+                      ? `Inn 1 • Overs: ${displayOvers}`
+                      : `Overs: ${match.teamA.overs}`}
                   </p>
                 </div>
               </div>
-              <p className="text-2xl font-black text-white">{displayScore}</p>
+              <p className="text-2xl font-black text-white">
+                {isLiveDemo && liveBattingTeam === 'A' ? displayScore : match.teamA.score}
+              </p>
             </div>
 
             <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-[#050811]/70 p-4">
@@ -110,10 +115,16 @@ export function MatchCentrePage() {
                 </span>
                 <div>
                   <p className="text-sm font-bold text-slate-200">{match.teamB.name}</p>
-                  <p className="text-xs text-slate-400">Overs: {match.teamB.overs}</p>
+                  <p className="text-xs text-slate-400">
+                    {isLiveDemo && liveBattingTeam === 'B'
+                      ? `Inn 2 • Overs: ${displayOvers}`
+                      : `Overs: ${match.teamB.overs}`}
+                  </p>
                 </div>
               </div>
-              <p className="text-2xl font-black text-slate-200">{match.teamB.score}</p>
+              <p className="text-2xl font-black text-slate-200">
+                {isLiveDemo && liveBattingTeam === 'B' ? displayScore : match.teamB.score}
+              </p>
             </div>
           </div>
 

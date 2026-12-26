@@ -43,7 +43,7 @@ attachMatchSocketHandlers(io);
 seedAdminIfConfigured()
   .then(async () => {
     await matchRepository.ensureDemoMatch();
-    simulatorService.start('demo', 2500);
+    await simulatorService.recoverEnabledSimulators(2500);
   })
   .catch((err) => {
     console.warn('[startup] demo simulator init warning:', (err as Error).message);

@@ -151,6 +151,7 @@ router.post(
         inningsNumber,
         battingTeam,
         bowlingTeam,
+        match.currentCycle,
       );
 
       const allBalls = await matchRepository.getBallsSince(matchId, 0);
@@ -395,6 +396,7 @@ router.post(
       res.status(404).json({ error: 'Match not found' });
       return;
     }
+    await matchRepository.updateMatchState(matchId, { simulatorEnabled: true });
     const started = simulatorService.start(matchId);
     const status = await simulatorService.getStatus(matchId);
     res.status(200).json({ started, ...status });
@@ -408,6 +410,10 @@ router.post(
   requireRole(UserRole.ADMIN),
   async (req: Request, res: Response) => {
     const matchId = String(req.params.id);
+    const match = await matchRepository.findById(matchId);
+    if (match) {
+      await matchRepository.updateMatchState(matchId, { simulatorEnabled: false });
+    }
     const stopped = simulatorService.stop(matchId);
     const status = await simulatorService.getStatus(matchId);
     res.status(200).json({ stopped, ...status });

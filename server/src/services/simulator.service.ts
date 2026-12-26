@@ -14,6 +14,7 @@ import { formatScorecard } from './match.service';
 import { predictionService } from './prediction.service';
 
 const DEFAULT_INTERVAL_MS = 2500;
+const ALWAYS_LIVE_MATCH_ID = 'demo';
 
 export class SimulatorService {
   private io: SocketIOServer | null = null;
@@ -49,8 +50,10 @@ export class SimulatorService {
     return {
       matchId,
       running: this.isRunning(matchId),
+      simulatorEnabled: match?.simulatorEnabled ?? false,
       intervalMs: DEFAULT_INTERVAL_MS,
       matchStatus: match?.status ?? null,
+      currentCycle: match?.currentCycle ?? null,
       currentInnings: match?.currentInnings ?? null,
       lastSequenceNumber: lastBall?.sequenceNumber ?? 0,
     };
@@ -63,25 +66,33 @@ export class SimulatorService {
         throw new Error(`Match ${matchId} not found`);
       }
 
-      if (match.status === MatchStatus.COMPLETED) {
-        throw new Error(`Match ${matchId} is already completed`);
-      }
+      const isAlwaysLive = matchId === ALWAYS_LIVE_MATCH_ID;
 
-      if (match.status !== MatchStatus.LIVE) {
+      // Auto-recover completed always-live demo match into a fresh cycle instead of failing.
+      let activeCycle = match.currentCycle;
+      let activeInningsNumber = match.currentInnings;
+      if (match.status === MatchStatus.COMPLETED) {
+        if (!isAlwaysLive) {
+          throw new Error(`Match ${matchId} is already completed`);
+        }
+        const advanced = await matchRepository.advanceMatchCycle(matchId, match.currentCycle);
+        activeCycle = advanced.currentCycle;
+        activeInningsNumber = advanced.currentInnings;
+      } else if (match.status !== MatchStatus.LIVE) {
         await matchRepository.updateMatchState(matchId, { status: MatchStatus.LIVE });
       }
 
       const lastBall = await matchRepository.getLastBall(matchId);
       const sequenceNumber = (lastBall?.sequenceNumber ?? 0) + 1;
 
-      const inningsNumber = match.currentInnings;
-      const battingTeam = inningsNumber === 1 ? match.teamA : match.teamB;
-      const bowlingTeam = inningsNumber === 1 ? match.teamB : match.teamA;
+      const battingTeam = activeInningsNumber === 1 ? match.teamA : match.teamB;
+      const bowlingTeam = activeInningsNumber === 1 ? match.teamB : match.teamA;
       const innings = await matchRepository.getOrCreateInnings(
         matchId,
-        inningsNumber,
+        activeInningsNumber,
         battingTeam,
         bowlingTeam,
+        activeCycle,
       );
 
       const outcome = overrideOutcome ?? getDeterministicOutcome(sequenceNumber);
@@ -91,6 +102,7 @@ export class SimulatorService {
       const { ball, innings: updatedInnings } = await matchRepository.recordBall({
         matchId,
         inningsId: innings.id,
+        cycle: activeCycle,
         sequenceNumber,
         overNumber,
         ballNumber,
@@ -101,11 +113,14 @@ export class SimulatorService {
         commentary: outcome.commentary,
       });
 
-      const inn1 = match.innings.find((i) => i.inningsNumber === 1);
-      const target = inningsNumber === 2 && inn1 ? inn1.runs + 1 : null;
+      // Compare target strictly against Innings 1 of the SAME cycle.
+      const inn1 = match.innings.find(
+        (i) => i.cycle === activeCycle && i.inningsNumber === 1,
+      );
+      const target = activeInningsNumber === 2 && inn1 ? inn1.runs + 1 : null;
 
       const inningsDone = shouldEndInnings({
-        inningsNumber,
+        inningsNumber: activeInningsNumber,
         legalBalls: updatedInnings.legalBalls,
         wickets: updatedInnings.wickets,
         runs: updatedInnings.runs,
@@ -113,15 +128,48 @@ export class SimulatorService {
       });
 
       let nextStatus: MatchStatus = MatchStatus.LIVE;
-      let nextInnings = inningsNumber;
+      let nextInnings = activeInningsNumber;
+      let nextCycle = activeCycle;
+      let cycleReset = false;
 
       if (inningsDone) {
-        if (inningsNumber === 1) {
+        if (activeInningsNumber === 1) {
           nextInnings = 2;
-          await matchRepository.updateMatchState(matchId, { currentInnings: 2 });
+          await matchRepository.updateMatchState(matchId, {
+            currentInnings: 2,
+            status: MatchStatus.LIVE,
+          });
+          // Pre-create fresh Innings 2 record for the active cycle.
+          await matchRepository.getOrCreateInnings(
+            matchId,
+            2,
+            match.teamB,
+            match.teamA,
+            activeCycle,
+          );
+        } else if (isAlwaysLive) {
+          // Always-live demo lifecycle: preserve all historical innings & balls,
+          // advance logical cycle atomically, keep match-scoped sequenceNumber monotonic.
+          const advanced = await matchRepository.advanceMatchCycle(matchId, activeCycle);
+          nextCycle = advanced.currentCycle;
+          nextInnings = 1;
+          nextStatus = MatchStatus.LIVE;
+          cycleReset = true;
+
+          // Pre-create fresh Innings 1 record for the new cycle.
+          await matchRepository.getOrCreateInnings(
+            matchId,
+            1,
+            match.teamA,
+            match.teamB,
+            nextCycle,
+          );
         } else {
           nextStatus = MatchStatus.COMPLETED;
-          await matchRepository.updateMatchState(matchId, { status: MatchStatus.COMPLETED });
+          await matchRepository.updateMatchState(matchId, {
+            status: MatchStatus.COMPLETED,
+            simulatorEnabled: false,
+          });
           this.stop(matchId);
         }
       }
@@ -132,7 +180,8 @@ export class SimulatorService {
         type: 'ball' as const,
         matchId,
         seq: ball.sequenceNumber,
-        inningsNumber,
+        cycle: activeCycle,
+        inningsNumber: activeInningsNumber,
         score: scorecard.runs,
         wickets: scorecard.wickets,
         overs: scorecard.overs,
@@ -180,17 +229,36 @@ export class SimulatorService {
         }
       }
 
-      // Update status/innings metadata if transition occurred.
+      // Emit innings or cycle transition event so connected clients stay synchronized.
       if (this.io && inningsDone) {
         this.io.to(`match:${matchId}`).emit('match:state', {
           matchId,
           matchStatus: nextStatus,
           currentInnings: nextInnings,
+          currentCycle: nextCycle,
+          cycleReset,
         });
       }
 
       return ball;
     });
+  }
+
+  /**
+   * Restores simulators that were persistently marked enabled (e.g. after server restart).
+   */
+  async recoverEnabledSimulators(intervalMs = DEFAULT_INTERVAL_MS): Promise<string[]> {
+    const enabled = await matchRepository.findSimulatorEnabledMatches();
+    const resumed: string[] = [];
+    for (const match of enabled) {
+      if (match.id === ALWAYS_LIVE_MATCH_ID && match.status === MatchStatus.COMPLETED) {
+        await matchRepository.advanceMatchCycle(match.id, match.currentCycle);
+      }
+      if (this.start(match.id, intervalMs)) {
+        resumed.push(match.id);
+      }
+    }
+    return resumed;
   }
 
   /**
@@ -209,7 +277,7 @@ export class SimulatorService {
         await this.simulateNextBall(matchId);
       } catch (err) {
         console.error(`[simulator:${matchId}] tick error:`, (err as Error).message);
-        if (String((err as Error).message).includes('completed')) {
+        if (matchId !== ALWAYS_LIVE_MATCH_ID && String((err as Error).message).includes('completed')) {
           this.stop(matchId);
         }
       } finally {

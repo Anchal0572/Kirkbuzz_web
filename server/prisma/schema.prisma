@@ -55,13 +55,15 @@ model User {
 }
 
 model Match {
-  id             String         @id @default(cuid())
-  title          String
-  teamA          String
-  teamB          String
-  status         MatchStatus    @default(UPCOMING)
-  currentInnings Int            @default(1)
-  createdAt      DateTime       @default(now())
+  id               String         @id @default(cuid())
+  title            String
+  teamA            String
+  teamB            String
+  status           MatchStatus    @default(UPCOMING)
+  currentInnings   Int            @default(1)
+  currentCycle     Int            @default(1)
+  simulatorEnabled Boolean        @default(true)
+  createdAt        DateTime       @default(now())
 
   innings        Innings[]
   balls          Ball[]
@@ -76,6 +78,7 @@ model Match {
 model Innings {
   id            String       @id @default(cuid())
   matchId       String
+  cycle         Int          @default(1)
   inningsNumber Int
   battingTeam   String
   bowlingTeam   String
@@ -87,8 +90,8 @@ model Innings {
   balls         Ball[]
   predictions   Prediction[]
 
-  @@unique([matchId, inningsNumber])
-  @@index([matchId])
+  @@unique([matchId, cycle, inningsNumber])
+  @@index([matchId, cycle])
   @@map("innings")
 }
 
@@ -96,6 +99,7 @@ model Ball {
   id             String        @id @default(cuid())
   matchId        String
   inningsId      String
+  cycle          Int           @default(1)
   sequenceNumber Int
   overNumber     Int
   ballNumber     Int
@@ -111,6 +115,7 @@ model Ball {
   aiCommentary   AICommentary?
 
   @@unique([matchId, sequenceNumber])
+  @@index([matchId, cycle, sequenceNumber])
   @@index([matchId, inningsId, overNumber])
   @@index([inningsId, sequenceNumber])
   @@map("balls")
