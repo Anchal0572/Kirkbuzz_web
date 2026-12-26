@@ -8,6 +8,7 @@ import { chatRepository } from '../repositories/chat.repository';
 import { matchRepository } from '../repositories/match.repository';
 import { predictionRepository } from '../repositories/prediction.repository';
 import { askMatchService, sanitizeQuestion } from '../services/askMatch.service';
+import { getInningsSummaries } from '../services/inningsSummary.service';
 import { matchService } from '../services/match.service';
 import { moderateChatMessage, sanitizeMessageText } from '../services/moderation.service';
 import {
@@ -198,6 +199,18 @@ router.post(
     }
   },
 );
+
+// Public: grounded 3-highlight innings summaries (G2)
+router.get('/:id/summary', async (req: Request, res: Response) => {
+  const matchId = String(req.params.id);
+  const match = await matchRepository.findById(matchId);
+  if (!match) {
+    res.status(404).json({ error: 'Match not found' });
+    return;
+  }
+  const summaries = getInningsSummaries(matchId);
+  res.status(200).json({ summaries });
+});
 
 // Public (rate-limited): grounded Ask the Match AI endpoint
 router.post('/:id/ask', askRateLimiter, async (req: Request, res: Response) => {

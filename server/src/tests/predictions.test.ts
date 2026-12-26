@@ -18,7 +18,7 @@ describe('Prediction rules, locking & idempotent scoring', () => {
     resetMemoryPredictions();
   });
 
-  it('awards 10 points for exact bucket and 0 points for incorrect buckets', () => {
+  it('awards 10 points for exact bucket, 3 for adjacent, and 0 otherwise', () => {
     assert.equal(bucketForRuns(0), PredictionBucket.ZERO_TO_FIVE);
     assert.equal(bucketForRuns(5), PredictionBucket.ZERO_TO_FIVE);
     assert.equal(bucketForRuns(6), PredictionBucket.SIX_TO_TEN);
@@ -26,11 +26,13 @@ describe('Prediction rules, locking & idempotent scoring', () => {
     assert.equal(bucketForRuns(11), PredictionBucket.ELEVEN_PLUS);
 
     assert.equal(calculatePredictionPoints(PredictionBucket.ZERO_TO_FIVE, 4), 10);
-    assert.equal(calculatePredictionPoints(PredictionBucket.ZERO_TO_FIVE, 6), 0);
+    assert.equal(calculatePredictionPoints(PredictionBucket.ZERO_TO_FIVE, 6), 3); // adjacent
+    assert.equal(calculatePredictionPoints(PredictionBucket.ZERO_TO_FIVE, 12), 0); // NOT adjacent
     assert.equal(calculatePredictionPoints(PredictionBucket.SIX_TO_TEN, 8), 10);
-    assert.equal(calculatePredictionPoints(PredictionBucket.SIX_TO_TEN, 11), 0);
+    assert.equal(calculatePredictionPoints(PredictionBucket.SIX_TO_TEN, 11), 3); // adjacent
+    assert.equal(calculatePredictionPoints(PredictionBucket.SIX_TO_TEN, 3), 3); // adjacent
     assert.equal(calculatePredictionPoints(PredictionBucket.ELEVEN_PLUS, 14), 10);
-    assert.equal(calculatePredictionPoints(PredictionBucket.ELEVEN_PLUS, 2), 0);
+    assert.equal(calculatePredictionPoints(PredictionBucket.ELEVEN_PLUS, 2), 0); // NOT adjacent
   });
 
   it('computes the exact next unlocked over', () => {
@@ -128,6 +130,6 @@ describe('Prediction rules, locking & idempotent scoring', () => {
     assert.equal(lb[0].name, 'Winner');
     assert.equal(lb[0].points, 10);
     assert.equal(lb[1].name, 'Loser');
-    assert.equal(lb[1].points, 0);
+    assert.equal(lb[1].points, 3); // "0-5" is adjacent to actual "6-10" (6 runs)
   });
 });

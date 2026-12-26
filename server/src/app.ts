@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import cors from 'cors';
 import express, { Express } from 'express';
 import { env } from './config/env';
@@ -21,6 +23,16 @@ export function createApp(): Express {
   app.use('/api/admin', adminRoutes);
   app.use('/api/matches', matchRoutes);
   app.use('/api/push', pushRoutes);
+
+  // Single-URL production mode: serve built React client (client/dist) from Express
+  // so UI, /api/*, /ws, and /socket.io/ all share one live origin.
+  const clientDist = path.resolve(__dirname, '../../client/dist');
+  if (fs.existsSync(clientDist)) {
+    app.use(express.static(clientDist));
+    app.get(/^(?!\/api\/|\/ws\b|\/socket\.io\/).*/, (_req, res) => {
+      res.sendFile(path.join(clientDist, 'index.html'));
+    });
+  }
 
   app.use(notFoundHandler);
   app.use(errorHandler);

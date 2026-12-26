@@ -3,6 +3,7 @@ import { beforeEach, describe, it } from 'node:test';
 import { BallEventType, MatchStatus } from '@prisma/client';
 import { matchRepository, resetMemoryMatches } from '../repositories/match.repository';
 import { computeMatchFacts } from '../services/askMatch.service';
+import { getInningsSummaries } from '../services/inningsSummary.service';
 import { simulatorService } from '../services/simulator.service';
 
 const WICKET_BALL = {
@@ -87,6 +88,11 @@ describe('Always-live demo match cycle lifecycle & integrity', () => {
     const facts = await computeMatchFacts('demo');
     assert.equal(facts?.score, 6);
     assert.equal(facts?.wickets, 0);
+
+    // G2: Completed innings must have grounded 3-highlight summaries
+    const summaries = getInningsSummaries('demo');
+    assert.ok(summaries.length >= 2);
+    assert.equal(summaries[0].highlights.length, 3);
   });
 
   it('prevents duplicate cycle creation under concurrent advanceMatchCycle calls', async () => {

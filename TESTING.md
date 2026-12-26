@@ -7,9 +7,9 @@ All commands below were executed locally against the current codebase.
   - `AI commentary service (Gemini grounded)` — 5 passed (grounded prompt, retry backoff, fallback persistence, `ballId` deduplication, non-blocking simulator)
   - `Always-live demo match cycle lifecycle & integrity` — 5 passed (3 complete cycles, historical preservation, monotonic `seq`, concurrent CAS safety, restart recovery, duplicate `seq` prevention)
   - `Ask the Match grounded Q&A service` — 5 passed (DB-computed answers, out-of-scope/prompt-injection refusals, hallucinated-number rejection, Innings 1 target refusal, read-only safety)
-  - `Fan chat persistence & moderation` — 6 passed (persistence & visibility, XSS sanitization, safe cricket talk, obfuscated abuse blocking, AI fallback, 10/10s rate limit)
+  - `Fan chat persistence & moderation` — 6 passed (persistence & visibility, XSS sanitization, safe cricket talk, obfuscated abuse blocking, AI fallback, 5/10s rate limit)
   - `cricketEngine rules` — 6 passed (legal vs illegal balls, deterministic outcomes, overs calculation, zero-ball safety, innings end conditions, idempotent loop guard)
-  - `Prediction rules, locking & idempotent scoring` — 4 passed (10/0 scoring, next open over calculation, duplicate rejection `P2002`, idempotent over scoring)
+  - `Prediction rules, locking & idempotent scoring` — 4 passed (10/3/0 scoring, next open over calculation, duplicate rejection `P2002`, idempotent over scoring)
 
 ## 2. Frontend Component Tests (`npm test --prefix client`)
 - **Result:** **3/3 passed** (Vitest + React Testing Library + `jsdom`, `87ms`)
@@ -22,7 +22,7 @@ All commands below were executed locally against the current codebase.
   - M1: health `200`, signup forces `FAN` `201`, duplicate `409`, weak password `400`, wrong password `401`, admin login `200`, simulate RBAC (`401` / `403` / `200`)
   - M2: `GET /api/matches` includes `demo`, `balls?since=` strictly sorted, unknown match `404`
   - M4: bad bucket `400`, locked over `403`, valid `201`, duplicate `409`, leaderboard `200`
-  - M5: abuse `422`, safe cricket talk `201`, 11th message `429`, fan moderate `403`, admin moderate `200`
+  - M5: abuse `422`, safe cricket talk `201`, 6th message `429`, fan moderate `403`, admin moderate `200`
   - M6: commentary hydration `200`, Ask empty `400`, Ask valid `200`, Ask weather `refusal`, Ask prompt injection `refusal`
 
 ## 4. 50-Client Realtime Load & Reconnect Tests

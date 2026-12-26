@@ -136,7 +136,7 @@ export function FanChatPage() {
         if (status === 422) {
           setSendError(msg || 'Message blocked by chat moderation.');
         } else if (status === 429) {
-          setSendError(msg || 'Slow down! Maximum 10 messages per 10 seconds.');
+          setSendError(msg || 'Slow down! Maximum 5 messages per 10 seconds.');
         } else if (status === 401) {
           setSendError('Please sign in to send chat messages.');
         } else {

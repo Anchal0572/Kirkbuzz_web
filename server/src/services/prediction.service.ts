@@ -29,14 +29,26 @@ export function bucketForRuns(runs: number): PredictionBucket {
   return PredictionBucket.ELEVEN_PLUS;
 }
 
+const BUCKET_ORDER: PredictionBucket[] = [
+  PredictionBucket.ZERO_TO_FIVE,
+  PredictionBucket.SIX_TO_TEN,
+  PredictionBucket.ELEVEN_PLUS,
+];
+
 /**
- * Scoring rule: 10 points for exact bucket match, 0 points otherwise.
+ * Official scoring rule:
+ * 10 points for exact bucket match,
+ *  3 points for adjacent bucket ("0-5" <-> "6-10", "6-10" <-> "11+"),
+ *  0 points otherwise ("0-5" and "11+" are NOT adjacent).
  */
 export function calculatePredictionPoints(
   predicted: PredictionBucket,
   actualRuns: number,
 ): number {
-  return predicted === bucketForRuns(actualRuns) ? 10 : 0;
+  const actual = bucketForRuns(actualRuns);
+  if (predicted === actual) return 10;
+  const diff = Math.abs(BUCKET_ORDER.indexOf(predicted) - BUCKET_ORDER.indexOf(actual));
+  return diff === 1 ? 3 : 0;
 }
 
 export function getNextOpenOver(currentLegalBalls: number, hasAnyBallInCurrentOver: boolean): number {

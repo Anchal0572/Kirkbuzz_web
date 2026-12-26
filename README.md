@@ -36,10 +36,21 @@ npm run prisma:seed --prefix server
 | M1 Auth & RBAC (`FAN` / `ADMIN`) | PASS | `bcryptjs`, JWT, server-side role enforcement, production `JWT_SECRET` guard |
 | M2 Live Match Simulator & Balls | PASS | Deterministic 2.5s simulator, strict `sequenceNumber`, legal overs/CRR |
 | M3 Realtime Socket.IO Streaming | PASS | 50-client test: `orderErrors=0`, `maxLatencyMs=19ms`, gapless reconnect replay |
-| M4 Predictions & Leaderboard | PASS | `0-5`, `6-10`, `11+`, locked once over starts, 10/0 scoring, idempotent |
-| M5 Moderated Fan Chat | PASS | Realtime rooms, 10/10s rate limit (`429`), whole-word + AI moderation (`422`), admin controls |
+| M4 Predictions & Leaderboard | PASS | `0-5`, `6-10`, `11+`, locked once over starts, **`10` exact / `3` adjacent / `0` else**, idempotent |
+| M5 Moderated Fan Chat | PASS | Realtime rooms, **5/10s rate limit (`429`)**, whole-word + AI moderation (`422`), admin controls |
 | M6 Gemini AI Commentary & Ask the Match | PASS | Async fire-and-forget commentary, DB-grounded Q&A, refusal/fallback guards |
-| M7 Mobile UI & Accessibility | PARTIAL | Responsive dark UI, loading/empty/error states, ARIA labels; automated frontend tests not yet added |
+| G1 Optional Redis Pub/Sub | PASS | Activated when `REDIS_URL` is set (`redisBus.service.ts`) |
+| G2 Innings Summary (3 Highlights) | PASS | `GET /api/matches/:id/summary` + Socket.IO `innings:summary` |
+| Bonus (Voice Ask, Offline PWA, Wicket Push) | PASS | Web Speech mic button, manifest/SW/offline scorecard, `web-push` VAPID routes |
+| M7 Mobile UI & Accessibility | PASS | Responsive dark UI, loading/empty/error states, ARIA labels, Vitest component tests (3/3) |
+
+## Seeded Test Logins (Demo Only — Passwords Used Nowhere Else)
+> Seeded via `npm run prisma:seed --prefix server` (override via `ADMIN_EMAIL` / `ADMIN_PASSWORD` env vars in production).
+- **Fan:** `fan@krikbuzz.live` / `KrikFanDemo#2026`
+- **Admin:** `admin@krikbuzz.live` / `KrikAdminDemo#2026` *(or your configured `SEED_ADMIN_PASSWORD` / `ADMIN_PASSWORD`)*
+
+## Single-URL Production Deploy (Render)
+Express automatically serves `client/dist` when built, so **one single live URL** serves React UI, `/api/*`, `/ws`, and `/socket.io/`. See `render.yaml` for the exact build/start commands.
 
 ## Scripts
 - `npm run build` — Build both `server/` and `client/`

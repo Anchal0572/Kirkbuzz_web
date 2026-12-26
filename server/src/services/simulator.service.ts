@@ -11,6 +11,7 @@ import {
   SimOutcome,
 } from './cricketEngine';
 import { formatScorecard } from './match.service';
+import { generateInningsSummary } from './inningsSummary.service';
 import { predictionService } from './prediction.service';
 import { pushService } from './push.service';
 
@@ -239,15 +240,24 @@ export class SimulatorService {
         }
       }
 
-      // Emit innings or cycle transition event so connected clients stay synchronized.
-      if (this.io && inningsDone) {
-        this.io.to(`match:${matchId}`).emit('match:state', {
+      // Emit innings or cycle transition event + 3-highlight summary so connected clients stay synchronized.
+      if (inningsDone) {
+        const summary = await generateInningsSummary(
           matchId,
-          matchStatus: nextStatus,
-          currentInnings: nextInnings,
-          currentCycle: nextCycle,
-          cycleReset,
-        });
+          activeCycle,
+          activeInningsNumber,
+          battingTeam,
+        );
+        if (this.io) {
+          this.io.to(`match:${matchId}`).emit('innings:summary', summary);
+          this.io.to(`match:${matchId}`).emit('match:state', {
+            matchId,
+            matchStatus: nextStatus,
+            currentInnings: nextInnings,
+            currentCycle: nextCycle,
+            cycleReset,
+          });
+        }
       }
 
       return ball;
