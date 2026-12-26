@@ -45,12 +45,20 @@ const socketUrl = import.meta.env.VITE_SOCKET_URL || window.location.origin;
 export function useLiveMatch(matchId = 'demo') {
   const [balls, setBalls] = useState<LiveBallEvent[]>([]);
   const [aiCommentaries, setAiCommentaries] = useState<Record<string, string>>({});
-  const [scorecard, setScorecard] = useState<LiveScorecard>({
-    runs: 0,
-    wickets: 0,
-    legalBalls: 0,
-    overs: '0.0',
-    runRate: 0,
+  const [scorecard, setScorecard] = useState<LiveScorecard>(() => {
+    try {
+      const cached = localStorage.getItem(`krikbuzz_last_scorecard_${matchId}`);
+      if (cached) return JSON.parse(cached) as LiveScorecard;
+    } catch {
+      // Ignore corrupt cache
+    }
+    return {
+      runs: 0,
+      wickets: 0,
+      legalBalls: 0,
+      overs: '0.0',
+      runRate: 0,
+    };
   });
   const [inningsNumber, setInningsNumber] = useState(1);
   const [connectionState, setConnectionState] = useState<ConnectionState>('connecting');
@@ -135,6 +143,14 @@ export function useLiveMatch(matchId = 'demo') {
       setLastSeq(evt.seq);
       setInningsNumber(evt.inningsNumber);
       setScorecard(evt.scorecard);
+      try {
+        localStorage.setItem(
+          `krikbuzz_last_scorecard_${matchId}`,
+          JSON.stringify(evt.scorecard),
+        );
+      } catch {
+        // Ignore storage quota errors
+      }
       setLoading(false);
 
       setBalls((prev) => {

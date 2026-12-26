@@ -1,6 +1,7 @@
-import { Activity, Bot, MapPin, MessageSquare, Sparkles, Trophy, Wifi, WifiOff } from 'lucide-react';
+import { Activity, Bell, Bot, MapPin, MessageSquare, Sparkles, Trophy, Wifi, WifiOff } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { api } from '../api/client';
 import { AppLayout } from '../components/AppLayout';
 import { StatusBadge } from '../components/StatusBadge';
 import { BATTING_STATS, BOWLING_STATS, COMMENTARY_FEED, MATCHES } from '../data/mockData';
@@ -31,7 +32,38 @@ function formatOutcomeBadge(ball: {
 export function MatchCentrePage() {
   const { id } = useParams();
   const [tab, setTab] = useState<MatchTab>('commentary');
+  const [alertStatus, setAlertStatus] = useState<string | null>(null);
   const match = MATCHES.find((m) => m.id === id) || MATCHES[0];
+
+  async function handleEnableAlerts() {
+    if (!('Notification' in window)) {
+      setAlertStatus('Notifications are not supported in this browser.');
+      return;
+    }
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') {
+      setAlertStatus('Notification permission denied.');
+      return;
+    }
+    try {
+      const { data } = await api.get<{ enabled: boolean; publicKey: string | null }>(
+        '/push/public-key',
+      );
+      if (!data.enabled || !data.publicKey || !('serviceWorker' in navigator)) {
+        setAlertStatus('Wicket alerts enabled (local browser mode).');
+        return;
+      }
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: data.publicKey,
+      });
+      await api.post('/push/subscribe', sub.toJSON());
+      setAlertStatus('Wicket push alerts enabled!');
+    } catch {
+      setAlertStatus('Could not subscribe to push alerts right now.');
+    }
+  }
   const isLiveDemo = id === 'demo' || match.id === 'ind-aus-t20';
   const live = useLiveMatch('demo');
 
@@ -163,8 +195,22 @@ export function MatchCentrePage() {
                 <Bot className="h-3.5 w-3.5" />
                 Ask AI
               </Link>
+              <button
+                type="button"
+                onClick={() => void handleEnableAlerts()}
+                aria-label="Enable wicket alerts"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 font-semibold text-slate-200 hover:border-yellow-400/60 hover:text-yellow-300"
+              >
+                <Bell className="h-3.5 w-3.5" />
+                Alerts
+              </button>
             </div>
           </div>
+          {alertStatus && (
+            <p role="status" className="mt-2 text-right text-[11px] text-emerald-300">
+              {alertStatus}
+            </p>
+          )}
         </section>
 
         {/* Match Tabs */}

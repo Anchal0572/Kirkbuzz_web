@@ -7,6 +7,7 @@ import adminRoutes from './routes/admin.routes';
 import authRoutes from './routes/auth.routes';
 import healthRoutes from './routes/health.routes';
 import matchRoutes from './routes/matches.routes';
+import pushRoutes from './routes/push.routes';
 
 export function createApp(): Express {
   const app = express();
@@ -19,6 +20,7 @@ export function createApp(): Express {
   app.use('/api/auth', authRoutes);
   app.use('/api/admin', adminRoutes);
   app.use('/api/matches', matchRoutes);
+  app.use('/api/push', pushRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

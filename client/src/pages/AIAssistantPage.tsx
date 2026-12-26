@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { AlertCircle, Bot, Loader2, Send, Sparkles } from 'lucide-react';
+import { AlertCircle, Bot, Loader2, Mic, MicOff, Send, Sparkles } from 'lucide-react';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
 import { AppLayout } from '../components/AppLayout';
@@ -26,6 +26,7 @@ const SUGGESTED_QUESTIONS = [
 export function AIAssistantPage() {
   const [question, setQuestion] = useState('');
   const [loading, setLoading] = useState(false);
+  const [listening, setListening] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [messages, setMessages] = useState<AIMessage[]>([
     {
@@ -87,6 +88,50 @@ export function AIAssistantPage() {
     } finally {
       setLoading(false);
     }
+  }
+
+  function handleVoiceAsk() {
+    type SpeechRec = {
+      lang: string;
+      interimResults: boolean;
+      maxAlternatives: number;
+      onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+      onerror: (() => void) | null;
+      onend: (() => void) | null;
+      start: () => void;
+    };
+    const w = window as unknown as {
+      SpeechRecognition?: new () => SpeechRec;
+      webkitSpeechRecognition?: new () => SpeechRec;
+    };
+    const SpeechAPI = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!SpeechAPI) {
+      setErrorMsg('Voice input is not supported in this browser. Please type your question.');
+      return;
+    }
+
+    setErrorMsg(null);
+    const recognition = new SpeechAPI();
+    recognition.lang = 'en-IN';
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    setListening(true);
+
+    recognition.onresult = (event) => {
+      const transcript = event.results?.[0]?.[0]?.transcript?.trim();
+      if (transcript) {
+        setQuestion(transcript);
+        void sendPrompt(transcript);
+      }
+    };
+    recognition.onerror = () => {
+      setListening(false);
+      setErrorMsg('Could not capture voice input. Please try again.');
+    };
+    recognition.onend = () => {
+      setListening(false);
+    };
+    recognition.start();
   }
 
   function handleSubmit(e: FormEvent) {
@@ -194,6 +239,20 @@ export function AIAssistantPage() {
             placeholder="Ask about score, run rate, player stats..."
             className="min-w-0 flex-1 rounded-xl border border-slate-700 bg-[#050811] px-4 py-2.5 text-xs text-white placeholder:text-slate-500"
           />
+          <button
+            type="button"
+            disabled={loading}
+            onClick={handleVoiceAsk}
+            aria-label="Ask using voice"
+            title="Ask using voice"
+            className={`inline-flex shrink-0 items-center justify-center rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${
+              listening
+                ? 'border-rose-400 bg-rose-500/20 text-rose-300'
+                : 'border-slate-700 bg-[#050811] text-slate-300 hover:border-emerald-400/60 hover:text-emerald-300'
+            }`}
+          >
+            {listening ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
+          </button>
           <button
             type="submit"
             disabled={loading || !question.trim()}

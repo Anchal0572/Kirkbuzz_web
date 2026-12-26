@@ -7,7 +7,8 @@ import { env } from './config/env';
 import { matchRepository } from './repositories/match.repository';
 import { userRepository } from './repositories/user.repository';
 import { simulatorService } from './services/simulator.service';
-import { attachMatchSocketHandlers } from './sockets/matchSocket';
+import { redisBus } from './services/redisBus.service';
+import { attachMatchSocketHandlers, broadcastLiveBall, LiveBallPayload } from './sockets/matchSocket';
 import { attachRawWsServer } from './sockets/rawWsServer';
 
 async function seedAdminIfConfigured(): Promise<void> {
@@ -44,6 +45,11 @@ attachRawWsServer(server);
 
 seedAdminIfConfigured()
   .then(async () => {
+    await redisBus.init((event) => {
+      if (event.kind === 'ball') {
+        broadcastLiveBall(event.payload as LiveBallPayload);
+      }
+    });
     await matchRepository.ensureDemoMatch();
     await simulatorService.recoverEnabledSimulators(2500);
   })

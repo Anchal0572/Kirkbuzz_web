@@ -12,6 +12,7 @@ import {
 } from './cricketEngine';
 import { formatScorecard } from './match.service';
 import { predictionService } from './prediction.service';
+import { pushService } from './push.service';
 
 const DEFAULT_INTERVAL_MS = 2500;
 const ALWAYS_LIVE_MATCH_ID = 'demo';
@@ -192,6 +193,15 @@ export class SimulatorService {
 
       // Gapless room-aware broadcast (buffers for replaying clients, dedupes by seq).
       broadcastLiveBall(livePayload);
+
+      // Fire-and-forget wicket push notification (never blocks the live scoreboard).
+      if (ball.wicket) {
+        void pushService.sendWicketAlert({
+          matchId,
+          title: `WICKET! ${match.title}`,
+          body: `${battingTeam} ${scorecard.runs}/${scorecard.wickets} (${scorecard.overs} ov) — ${ball.commentary}`,
+        });
+      }
 
       // Fire-and-forget AI commentary: never blocks the live scoreboard or ball feed.
       const { batterName, bowlerName } = getPlayersForBall(ball.sequenceNumber);
