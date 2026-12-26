@@ -37,7 +37,7 @@ npm run prisma:seed --prefix server
 | M2 Live Match Simulator & Balls | PASS | Deterministic 2.5s simulator, strict `sequenceNumber`, legal overs/CRR |
 | M3 Realtime Socket.IO Streaming | PASS | 50-client test: `orderErrors=0`, `maxLatencyMs=19ms`, gapless reconnect replay |
 | M4 Predictions & Leaderboard | PASS | `0-5`, `6-10`, `11+`, locked once over starts, 10/0 scoring, idempotent |
-| M5 Moderated Fan Chat | PASS | Realtime rooms, 5/10s rate limit (`429`), whole-word + AI moderation (`422`), admin controls |
+| M5 Moderated Fan Chat | PASS | Realtime rooms, 10/10s rate limit (`429`), whole-word + AI moderation (`422`), admin controls |
 | M6 Gemini AI Commentary & Ask the Match | PASS | Async fire-and-forget commentary, DB-grounded Q&A, refusal/fallback guards |
 | M7 Mobile UI & Accessibility | PARTIAL | Responsive dark UI, loading/empty/error states, ARIA labels; automated frontend tests not yet added |
 

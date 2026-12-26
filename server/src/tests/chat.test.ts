@@ -71,7 +71,7 @@ describe('Fan chat persistence & moderation', () => {
     assert.equal(blocked.source, 'ai');
   });
 
-  it('rate limits each user to 5 messages per 10 seconds (6th returns 429)', () => {
+  it('rate limits each user to 10 messages per 10 seconds (11th returns 429)', () => {
     const makeRes = () => {
       let statusCode = 200;
       const res = {
@@ -92,20 +92,20 @@ describe('Fan chat persistence & moderation', () => {
     const req = { user: { id: 'fan-42' } } as unknown as Request;
     let passed = 0;
 
-    for (let i = 0; i < 5; i += 1) {
+    for (let i = 0; i < 10; i += 1) {
       const res = makeRes();
       chatRateLimiter(req, res as unknown as Response, () => {
         passed += 1;
       });
       assert.equal(res.getStatus(), 200);
     }
-    assert.equal(passed, 5);
+    assert.equal(passed, 10);
 
-    const sixthRes = makeRes();
-    chatRateLimiter(req, sixthRes as unknown as Response, () => {
+    const eleventhRes = makeRes();
+    chatRateLimiter(req, eleventhRes as unknown as Response, () => {
       passed += 1;
     });
-    assert.equal(sixthRes.getStatus(), 429);
-    assert.equal(passed, 5);
+    assert.equal(eleventhRes.getStatus(), 429);
+    assert.equal(passed, 10);
   });
 });

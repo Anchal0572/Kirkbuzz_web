@@ -190,8 +190,8 @@ async function run() {
     });
     assert.equal(abuse.status, 422);
 
-    // 4 more valid messages (abuse counted as 1st -> total 5 in window)
-    for (let i = 0; i < 4; i += 1) {
+    // 9 more valid messages (abuse counted as 1st -> total 10 in window)
+    for (let i = 0; i < 9; i += 1) {
       const msg = await req(baseUrl, '/api/matches/demo/chat', {
         method: 'POST',
         token: fanToken,
@@ -201,12 +201,12 @@ async function run() {
       if (i === 0) savedMsgId = msg.json.message.id;
     }
 
-    const sixth = await req(baseUrl, '/api/matches/demo/chat', {
+    const eleventh = await req(baseUrl, '/api/matches/demo/chat', {
       method: 'POST',
       token: fanToken,
       body: { text: 'Too fast message' },
     });
-    assert.equal(sixth.status, 429);
+    assert.equal(eleventh.status, 429);
 
     const fanMod = await req(baseUrl, `/api/matches/demo/chat/${savedMsgId}/moderate`, {
       method: 'PATCH',

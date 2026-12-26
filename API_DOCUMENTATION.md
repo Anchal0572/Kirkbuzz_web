@@ -38,7 +38,7 @@ Auth header for protected routes: `Authorization: Bearer <token>`
 | Method | Endpoint | Auth | Request / Response |
 |---|---|---|---|
 | `GET` | `/api/matches/:id/chat` | Public | `200 { messages, onlineCount }` (approved messages only) |
-| `POST` | `/api/matches/:id/chat` | Bearer (5 req / 10s) | `{ text }` (1–300 chars, XSS sanitized, moderated). `201`, `400`, `422` blocked abuse, `429` rate limit |
+| `POST` | `/api/matches/:id/chat` | Bearer (10 req / 10s) | `{ text }` (1–300 chars, XSS sanitized, moderated). `201`, `400`, `422` blocked abuse, `429` rate limit |
 | `PATCH` | `/api/matches/:id/chat/:messageId/moderate` | `ADMIN` | `{ moderationStatus: "APPROVED" \| "FLAGGED" \| "BLOCKED" }`. Emits `chat:moderated` |
 
 ## AI Commentary & Ask the Match

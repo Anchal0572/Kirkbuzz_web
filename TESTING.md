@@ -6,7 +6,7 @@ All commands below were executed locally against the current codebase.
 - **Result:** **26/26 passed** (5 suites, 0 failures)
   - `AI commentary service (Gemini grounded)` — 5 passed (grounded prompt, retry backoff, fallback persistence, `ballId` deduplication, non-blocking simulator)
   - `Ask the Match grounded Q&A service` — 5 passed (DB-computed answers, out-of-scope/prompt-injection refusals, hallucinated-number rejection, Innings 1 target refusal, read-only safety)
-  - `Fan chat persistence & moderation` — 6 passed (persistence & visibility, XSS sanitization, safe cricket talk, obfuscated abuse blocking, AI fallback, 5/10s rate limit)
+  - `Fan chat persistence & moderation` — 6 passed (persistence & visibility, XSS sanitization, safe cricket talk, obfuscated abuse blocking, AI fallback, 10/10s rate limit)
   - `cricketEngine rules` — 6 passed (legal vs illegal balls, deterministic outcomes, overs calculation, zero-ball safety, innings end conditions, idempotent loop guard)
   - `Prediction rules, locking & idempotent scoring` — 4 passed (10/0 scoring, next open over calculation, duplicate rejection `P2002`, idempotent over scoring)
 

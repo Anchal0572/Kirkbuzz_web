@@ -26,7 +26,7 @@ export function authRateLimiter(req: Request, res: Response, next: NextFunction)
 }
 
 const CHAT_WINDOW_MS = 10_000;
-const CHAT_MAX_MESSAGES = 5;
+const CHAT_MAX_MESSAGES = 10;
 const chatRequestsByUser = new Map<string, number[]>();
 
 export function resetChatRateLimit(): void {
@@ -34,7 +34,7 @@ export function resetChatRateLimit(): void {
 }
 
 /**
- * Per-user sliding window: maximum 5 chat messages per 10 seconds (429 on 6th).
+ * Per-user sliding window: maximum 10 chat messages per 10 seconds (429 on 11th).
  */
 export function chatRateLimiter(req: Request, res: Response, next: NextFunction): void {
   const userId = (req as Request & { user?: { id?: string } }).user?.id;
@@ -50,7 +50,7 @@ export function chatRateLimiter(req: Request, res: Response, next: NextFunction)
   if (recent.length >= CHAT_MAX_MESSAGES) {
     chatRequestsByUser.set(userId, recent);
     res.status(429).json({
-      error: 'Rate limit exceeded: maximum 5 messages per 10 seconds.',
+      error: 'Rate limit exceeded: maximum 10 messages per 10 seconds.',
     });
     return;
   }
