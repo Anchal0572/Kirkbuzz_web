@@ -1,5 +1,5 @@
 import { Activity, Bell, Bot, MapPin, MessageSquare, Sparkles, Trophy, Wifi, WifiOff } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { AppLayout } from '../components/AppLayout';
@@ -33,7 +33,21 @@ export function MatchCentrePage() {
   const { id } = useParams();
   const [tab, setTab] = useState<MatchTab>('commentary');
   const [alertStatus, setAlertStatus] = useState<string | null>(null);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true,
+  );
   const match = MATCHES.find((m) => m.id === id) || MATCHES[0];
+
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
 
   async function handleEnableAlerts() {
     if (!('Notification' in window)) {
@@ -82,8 +96,17 @@ export function MatchCentrePage() {
   return (
     <AppLayout>
       <div className="space-y-5">
-        {/* Reconnect / Error Indicator */}
-        {isLiveDemo && (live.connectionState === 'reconnecting' || live.error) && (
+        {/* Reconnect / Offline / Error Indicator */}
+        {!isOnline && (
+          <div
+            role="status"
+            className="flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-950/60 px-4 py-2.5 text-xs font-medium text-rose-200"
+          >
+            <WifiOff className="h-4 w-4 shrink-0" />
+            <span>You are offline — showing last saved scorecard from cache.</span>
+          </div>
+        )}
+        {isOnline && isLiveDemo && (live.connectionState === 'reconnecting' || live.error) && (
           <div
             role="status"
             className="flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-950/60 px-4 py-2.5 text-xs font-medium text-amber-200"

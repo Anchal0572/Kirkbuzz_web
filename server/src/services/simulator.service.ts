@@ -31,10 +31,14 @@ export class SimulatorService {
   private enqueue<T>(matchId: string, task: () => Promise<T>): Promise<T> {
     const prev = this.queues.get(matchId) ?? Promise.resolve();
     const next = prev.then(task, task);
+    const tail = next.then(
+      () => undefined,
+      () => undefined,
+    );
     this.queues.set(
       matchId,
-      next.finally(() => {
-        if (this.queues.get(matchId) === next) {
+      tail.finally(() => {
+        if (this.queues.get(matchId) === tail) {
           this.queues.delete(matchId);
         }
       }),
@@ -271,6 +275,9 @@ export class SimulatorService {
     const enabled = await matchRepository.findSimulatorEnabledMatches();
     const resumed: string[] = [];
     for (const match of enabled) {
+      if (match.id !== ALWAYS_LIVE_MATCH_ID && match.status === MatchStatus.COMPLETED) {
+        continue;
+      }
       if (match.id === ALWAYS_LIVE_MATCH_ID && match.status === MatchStatus.COMPLETED) {
         await matchRepository.advanceMatchCycle(match.id, match.currentCycle);
       }

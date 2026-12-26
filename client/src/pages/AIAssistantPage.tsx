@@ -200,6 +200,15 @@ export function AIAssistantPage() {
           <div ref={bottomRef} />
         </div>
 
+        {listening && (
+          <div
+            role="status"
+            className="mx-4 mb-2 flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-300"
+          >
+            <Mic className="h-3.5 w-3.5 animate-pulse shrink-0" />
+            <span>Listening... speak your cricket question now.</span>
+          </div>
+        )}
         {errorMsg && (
           <div
             role="alert"
