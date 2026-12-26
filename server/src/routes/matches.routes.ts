@@ -128,6 +128,7 @@ router.post(
       }
 
       const body = (req.body ?? {}) as {
+        innings?: unknown;
         over?: unknown;
         targetOver?: unknown;
         bucket?: unknown;
@@ -136,15 +137,35 @@ router.post(
 
       const targetOver = Number(body.targetOver ?? body.over);
       const parsedBucket = parseBucket(body.predictedBucket ?? body.bucket);
+      const hasInnings = body.innings !== undefined && body.innings !== null;
+      const requestedInnings = hasInnings ? Number(body.innings) : match.currentInnings;
 
-      if (!Number.isInteger(targetOver) || targetOver < 1 || targetOver > 20 || !parsedBucket) {
+      if (
+        !Number.isInteger(requestedInnings) ||
+        requestedInnings < 1 ||
+        requestedInnings > 2 ||
+        !Number.isInteger(targetOver) ||
+        targetOver < 1 ||
+        targetOver > 20 ||
+        !parsedBucket
+      ) {
         res.status(400).json({
-          error: 'Valid integer targetOver (1-20) and bucket ("0-5", "6-10", "11+") are required',
+          error:
+            'Valid integer innings (1-2), over (1-20), and bucket ("0-5", "6-10", "11+") are required',
         });
         return;
       }
 
       const inningsNumber = match.currentInnings;
+      if (requestedInnings !== inningsNumber) {
+        res.status(403).json({
+          error:
+            requestedInnings < inningsNumber
+              ? `Innings ${requestedInnings} is already completed and locked`
+              : `Only the current innings (Innings ${inningsNumber}) can be predicted`,
+        });
+        return;
+      }
       const battingTeam = inningsNumber === 1 ? match.teamA : match.teamB;
       const bowlingTeam = inningsNumber === 1 ? match.teamB : match.teamA;
       const innings = await matchRepository.getOrCreateInnings(

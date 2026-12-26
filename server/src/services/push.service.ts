@@ -1,5 +1,10 @@
-import webpush, { PushSubscription } from 'web-push';
+import * as webpushNamespace from 'web-push';
+import type { PushSubscription } from 'web-push';
 import { env } from '../config/env';
+
+const webpush =
+  (webpushNamespace as unknown as { default?: typeof webpushNamespace }).default ??
+  webpushNamespace;
 
 const subscriptions = new Map<string, PushSubscription>();
 let configured = false;
@@ -9,9 +14,13 @@ function ensureConfigured(): boolean {
   if (!env.vapidPublicKey || !env.vapidPrivateKey) {
     return false;
   }
-  webpush.setVapidDetails(env.vapidSubject, env.vapidPublicKey, env.vapidPrivateKey);
-  configured = true;
-  return true;
+  try {
+    webpush.setVapidDetails(env.vapidSubject, env.vapidPublicKey, env.vapidPrivateKey);
+    configured = true;
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export class PushService {
@@ -43,7 +52,7 @@ export class PushService {
     title: string;
     body: string;
   }): Promise<void> {
-    if (!ensureConfigured() || subscriptions.size === 0) return;
+    if (subscriptions.size === 0 || !ensureConfigured()) return;
 
     const json = JSON.stringify({
       title: payload.title,
