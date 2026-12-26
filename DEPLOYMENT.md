@@ -12,7 +12,7 @@ JWT_SECRET=<strong-random-secret-required-in-production>
 ADMIN_EMAIL=admin@krikbuzz.live
 ADMIN_PASSWORD=<strong-admin-password>
 GEMINI_API_KEY=<your-gemini-api-key>
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3.5-flash-lite
 ```
 
 Frontend (`client/`):

@@ -5,7 +5,7 @@ A full-stack, real-time cricket match centre featuring an automatic ball-by-ball
 ## Tech Stack
 - **Frontend (`client/`):** React 19, Vite, TypeScript, Tailwind CSS v4, React Router, Axios, Socket.IO Client, Lucide Icons
 - **Backend (`server/`):** Node.js, Express, TypeScript, Socket.IO, PostgreSQL, Prisma ORM (with in-memory fallback when `DATABASE_URL` is unset), JWT, `bcryptjs`
-- **AI:** Google Gemini API (`gemini-2.5-flash` configurable via `GEMINI_MODEL`)
+- **AI:** Google Gemini API (`gemini-3.5-flash-lite` configurable via `GEMINI_MODEL`)
 - **Quality:** ESLint, Prettier, `node:test` (`tsx --test`), end-to-end API audit script, 50-client Socket.IO load script
 
 ## Quick Start
