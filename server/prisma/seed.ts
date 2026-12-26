@@ -83,14 +83,16 @@ async function main(): Promise<void> {
   // Sample innings for demo match
   const innings1 = await prisma.innings.upsert({
     where: {
-      matchId_inningsNumber: {
+      matchId_cycle_inningsNumber: {
         matchId: demoMatch.id,
+        cycle: 1,
         inningsNumber: 1,
       },
     },
     update: {},
     create: {
       matchId: demoMatch.id,
+      cycle: 1,
       inningsNumber: 1,
       battingTeam: 'IND',
       bowlingTeam: 'AUS',
