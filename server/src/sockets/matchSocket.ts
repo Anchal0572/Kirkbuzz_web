@@ -5,6 +5,11 @@ import { env } from '../config/env';
 import { matchRepository } from '../repositories/match.repository';
 import { ChatMessageWithUser } from '../repositories/chat.repository';
 import { formatScorecard, ScorecardSummary } from '../services/match.service';
+import {
+  broadcastRawWsBall,
+  broadcastRawWsChat,
+  broadcastRawWsCommentary,
+} from './rawWsServer';
 
 export interface LiveBallPayload {
   type: 'ball';
@@ -45,11 +50,13 @@ function emitOnlineCount(matchId: string): void {
 }
 
 export function emitChatMessage(matchId: string, message: ChatMessageWithUser): void {
-  if (!ioInstance) return;
-  ioInstance.to(`match:${matchId}`).emit('chat:message', {
-    matchId,
-    message,
-  });
+  if (ioInstance) {
+    ioInstance.to(`match:${matchId}`).emit('chat:message', {
+      matchId,
+      message,
+    });
+  }
+  broadcastRawWsChat(matchId, message);
 }
 
 export function emitChatModerated(
@@ -67,11 +74,13 @@ export function emitAICommentary(
   matchId: string,
   payload: { ballId: string; commentary: string; source: 'gemini' | 'fallback' | 'cache' },
 ): void {
-  if (!ioInstance) return;
-  ioInstance.to(`match:${matchId}`).emit('commentary:ai', {
-    matchId,
-    ...payload,
-  });
+  if (ioInstance) {
+    ioInstance.to(`match:${matchId}`).emit('commentary:ai', {
+      matchId,
+      ...payload,
+    });
+  }
+  broadcastRawWsCommentary(matchId, payload);
 }
 
 function getSubMap(socket: Socket): Map<string, ClientSubscription> {
@@ -123,6 +132,7 @@ function sendIfNew(sub: ClientSubscription, payload: LiveBallPayload): void {
  * Clients currently replaying DB history buffer the payload to avoid gaps or duplicates.
  */
 export function broadcastLiveBall(payload: LiveBallPayload): void {
+  broadcastRawWsBall(payload);
   const subscribers = subscriptionsByMatch.get(payload.matchId);
   if (!subscribers) return;
 

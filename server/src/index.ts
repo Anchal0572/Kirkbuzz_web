@@ -8,6 +8,7 @@ import { matchRepository } from './repositories/match.repository';
 import { userRepository } from './repositories/user.repository';
 import { simulatorService } from './services/simulator.service';
 import { attachMatchSocketHandlers } from './sockets/matchSocket';
+import { attachRawWsServer } from './sockets/rawWsServer';
 
 async function seedAdminIfConfigured(): Promise<void> {
   if (!env.adminEmail || !env.adminPassword) return;
@@ -39,6 +40,7 @@ export const io = new Server(server, {
 
 simulatorService.attachIO(io);
 attachMatchSocketHandlers(io);
+attachRawWsServer(server);
 
 seedAdminIfConfigured()
   .then(async () => {
