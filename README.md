@@ -1,6 +1,10 @@
 # Krikbuzz Live — AI-Powered Real-Time Cricket Match Centre
 
-A full-stack, real-time cricket match centre featuring an automatic ball-by-ball simulator, gapless Socket.IO streaming, over-by-over predictions with live leaderboard, moderated fan chat, async Gemini AI commentary, and a DB-grounded **Ask the Match** assistant.
+**Live Demo (Single URL — UI + `/api/*` + `/ws` + Socket.IO):** https://krikbuzz-live-jj2o.onrender.com  
+**Health Check:** https://krikbuzz-live-jj2o.onrender.com/api/health  
+**Database:** Neon PostgreSQL (`connected`) • **AI:** Google Gemini (`gemini-3.5-flash-lite`) • **Uptime:** Monitored every 5 min via UptimeRobot
+
+A full-stack, real-time cricket match centre featuring an automatic ball-by-ball simulator, gapless RFC 6455 `/ws` + Socket.IO streaming, over-by-over predictions with live `10/3/0` leaderboard, moderated fan chat (`5/10s`, HTTP `422`), async Gemini AI commentary, grounded **Ask the Match** Q&A, and 3-highlight innings summaries.
 
 ## Tech Stack
 - **Frontend (`client/`):** React 19, Vite, TypeScript, Tailwind CSS v4, React Router, Axios, Socket.IO Client, Lucide Icons
