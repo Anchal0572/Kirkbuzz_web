@@ -48,8 +48,12 @@ describe('Fan chat persistence & moderation', () => {
     assert.equal(checkLocalModeration('he killed that bowler').allowed, true);
   });
 
-  it('blocks direct, spaced, and symbol-obfuscated abuse', () => {
+  it('blocks direct, spaced, threat, and symbol-obfuscated abuse', () => {
     assert.equal(checkLocalModeration('you are an idiot fuck').allowed, false);
+    assert.equal(checkLocalModeration('idiot').allowed, false);
+    assert.equal(checkLocalModeration('kutta kamina').allowed, false);
+    assert.equal(checkLocalModeration('I will kill you').allowed, false);
+    assert.equal(checkLocalModeration('kill u bro').allowed, false);
     assert.equal(checkLocalModeration('f u c k').allowed, false);
     assert.equal(checkLocalModeration('f*u*c*k').allowed, false);
     assert.equal(checkLocalModeration('b.h.o.s.d.i').allowed, false);

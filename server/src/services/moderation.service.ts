@@ -69,6 +69,9 @@ export function sanitizeMessageText(input: string): string {
 }
 
 export function checkLocalModeration(text: string): { allowed: boolean; reason?: string } {
+  if (/\b(idiot|kutta|kutte|kamina|saala)\b|\bkill (you|u)\b/i.test(text)) {
+    return { allowed: false, reason: 'Message blocked by chat moderation.' };
+  }
   const decoded = decodeLeetspeak(text);
   const candidates = buildCandidateTokens(decoded);
 

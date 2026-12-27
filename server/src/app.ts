@@ -13,6 +13,7 @@ import pushRoutes from './routes/push.routes';
 
 export function createApp(): Express {
   const app = express();
+  app.set('trust proxy', 1);
 
   app.use(securityHeaders);
   app.use(cors({ origin: env.clientOrigin, credentials: true }));

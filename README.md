@@ -43,9 +43,9 @@ npm run prisma:seed --prefix server
 | M4 Predictions & Leaderboard | PASS | `0-5`, `6-10`, `11+`, locked once over starts, **`10` exact / `3` adjacent / `0` else**, idempotent |
 | M5 Moderated Fan Chat | PASS | Realtime rooms, **5/10s rate limit (`429`)**, whole-word + AI moderation (`422`), admin controls |
 | M6 Gemini AI Commentary & Ask the Match | PASS | Async fire-and-forget commentary, DB-grounded Q&A, refusal/fallback guards |
-| G1 Optional Redis Pub/Sub | PASS | Activated when `REDIS_URL` is set (`redisBus.service.ts`) |
-| G2 Innings Summary (3 Highlights) | PASS | `GET /api/matches/:id/summary` + Socket.IO `innings:summary` |
-| Bonus (Voice Ask, Offline PWA, Wicket Push) | PASS | Web Speech mic button, manifest/SW/offline scorecard, `web-push` VAPID routes |
+| G1 Optional Redis Pub/Sub | Code Ready | Not live-enabled (requires `REDIS_URL`) |
+| G2 Innings Summary (3 Highlights) | PASS (Live) | `GET /api/matches/:id/summary` + Socket.IO `innings:summary` |
+| Bonus (Voice Ask, Offline PWA, Wicket Push) | Code Ready | PWA assets & VAPID key endpoint live (`200`); real-phone push/offline not yet verified on device |
 | M7 Mobile UI & Accessibility | PASS | Responsive dark UI, loading/empty/error states, ARIA labels, Vitest component tests (3/3) |
 
 ## Seeded Test Logins (Demo Only — Passwords Used Nowhere Else)
@@ -59,7 +59,8 @@ Express automatically serves `client/dist` when built, so **one single live URL*
 ## Scripts
 - `npm run build` — Build both `server/` and `client/`
 - `npm run lint` — Run ESLint on `server/` and `client/`
-- `npm test --prefix server` — Run all unit tests (26 tests, 5 suites)
+- `npm test --prefix server` — Run all unit tests (31 tests, 6 suites, run without `DATABASE_URL`)
+- `npm test --prefix client` — Run frontend component tests (3 tests, Vitest)
 - `node server/scripts/auditApi.mjs` — Run end-to-end API audit (11/11 checks)
 - `node server/scripts/testRealtime50.mjs` — Run 50-client Socket.IO latency & replay test
 

@@ -67,6 +67,9 @@ export type AskIntent =
   | 'LAST_OVER'
   | 'TOP_SCORER'
   | 'MOST_SIXES'
+  | 'SIXES'
+  | 'FOURS'
+  | 'STRIKE_RATE'
   | 'TOP_WICKET_TAKER'
   | 'BATTER_STATS'
   | 'BOWLER_STATS'
@@ -95,7 +98,7 @@ export async function computeMatchFacts(matchId: string): Promise<MatchFacts | n
   const match = await matchRepository.findById(matchId);
   if (!match) return null;
 
-  const allBalls = await matchRepository.getBallsSince(matchId, 0);
+  const allBalls = await matchRepository.getBallsByCycle(matchId, match.currentCycle);
   const inningsNumber = match.currentInnings;
   const battingTeam = inningsNumber === 1 ? match.teamA : match.teamB;
   const bowlingTeam = inningsNumber === 1 ? match.teamB : match.teamA;
@@ -330,6 +333,20 @@ export function classifyIntent(
     }
   }
 
+  if (q.includes('how many four') || q.includes('total four') || q.includes('kitne chauke')) {
+    return { intent: 'FOURS' };
+  }
+  if (q.includes('how many six') || q.includes('total six') || q.includes('kitne chhakke')) {
+    return { intent: 'SIXES' };
+  }
+  if (
+    q.includes('top scorer strike rate') ||
+    q.includes('highest strike rate') ||
+    q.includes('best strike rate')
+  ) {
+    return { intent: 'STRIKE_RATE' };
+  }
+
   if (q.includes('score') || q.includes('kitne run') || q.includes('current total')) {
     return { intent: 'SCORE' };
   }
@@ -418,6 +435,22 @@ export function buildComputedAnswer(
       }
       return {
         answer: `${facts.mostSixes.name} has hit the most sixes with ${facts.mostSixes.sixes} six(es).`,
+        isRefusal: false,
+      };
+    case 'SIXES':
+      return {
+        answer: `${facts.battingTeam} have hit ${facts.totalSixes} six(es) in Innings ${facts.inningsNumber}.`,
+        isRefusal: false,
+      };
+    case 'FOURS':
+      return {
+        answer: `${facts.battingTeam} have hit ${facts.totalFours} four(s) in Innings ${facts.inningsNumber}.`,
+        isRefusal: false,
+      };
+    case 'STRIKE_RATE':
+      if (!facts.topScorer) return { answer: DATA_UNAVAILABLE_MSG, isRefusal: true };
+      return {
+        answer: `${facts.topScorer.name} (top scorer) has a strike rate of ${facts.topScorer.strikeRate} (${facts.topScorer.runs} runs off ${facts.topScorer.balls} balls).`,
         isRefusal: false,
       };
     case 'TOP_WICKET_TAKER':

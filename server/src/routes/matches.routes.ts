@@ -176,8 +176,9 @@ router.post(
         match.currentCycle,
       );
 
-      const allBalls = await matchRepository.getBallsSince(matchId, 0);
-      const inningsBalls = allBalls.filter((b) => b.inningsId === innings.id);
+      const inningsBalls = (
+        await matchRepository.getBallsByCycle(matchId, match.currentCycle)
+      ).filter((b) => b.inningsId === innings.id);
       const currentOverCandidate = Math.floor(innings.legalBalls / 6) + 1;
       const hasAnyBallInCurrentOver = inningsBalls.some(
         (b) => b.overNumber === currentOverCandidate,
@@ -443,6 +444,10 @@ router.post(
   requireAuth,
   requireRole(UserRole.ADMIN),
   async (req: Request, res: Response) => {
+    if (req.params.id === 'demo') {
+      res.status(403).json({ error: 'Demo match is always live' });
+      return;
+    }
     const matchId = String(req.params.id);
     const match = await matchRepository.findById(matchId);
     if (match) {

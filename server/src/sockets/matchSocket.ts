@@ -195,30 +195,36 @@ export function attachMatchSocketHandlers(io: SocketIOServer): void {
         const missed = await matchRepository.getBallsSince(matchId, since);
         const runningByInnings = new Map<string, { runs: number; wickets: number; legalBalls: number }>();
 
-        // If since > 0, initialize running totals from persisted innings is approximate;
-        // send exact per-ball scorecard snapshot using current innings totals for latest ball
-        // or accumulated values from start when since === 0.
+        // Compute exact running score up to each replayed ball (even when since > 0).
+        if (since > 0 && missed.length > 0) {
+          const neededInnings = new Set(missed.map((b) => b.inningsId));
+          const priorBalls = await matchRepository.getBallsByCycle(matchId, missed[0].cycle);
+          for (const pb of priorBalls) {
+            if (pb.sequenceNumber > since || !neededInnings.has(pb.inningsId)) continue;
+            const isLegal = pb.eventType !== 'WIDE' && pb.eventType !== 'NO_BALL';
+            const acc = runningByInnings.get(pb.inningsId) ?? {
+              runs: 0,
+              wickets: 0,
+              legalBalls: 0,
+            };
+            acc.runs += pb.runs + pb.extras;
+            acc.wickets += pb.wicket ? 1 : 0;
+            acc.legalBalls += isLegal ? 1 : 0;
+            runningByInnings.set(pb.inningsId, acc);
+          }
+        }
+
         for (const ball of missed) {
           const isLegal = ball.eventType !== 'WIDE' && ball.eventType !== 'NO_BALL';
           let acc = runningByInnings.get(ball.inningsId);
           if (!acc) {
-            const inn = inningsMap.get(ball.inningsId);
-            acc =
-              since === 0
-                ? { runs: 0, wickets: 0, legalBalls: 0 }
-                : {
-                    runs: inn?.runs ?? 0,
-                    wickets: inn?.wickets ?? 0,
-                    legalBalls: inn?.legalBalls ?? 0,
-                  };
+            acc = { runs: 0, wickets: 0, legalBalls: 0 };
             runningByInnings.set(ball.inningsId, acc);
           }
 
-          if (since === 0) {
-            acc.runs += ball.runs + ball.extras;
-            acc.wickets += ball.wicket ? 1 : 0;
-            acc.legalBalls += isLegal ? 1 : 0;
-          }
+          acc.runs += ball.runs + ball.extras;
+          acc.wickets += ball.wicket ? 1 : 0;
+          acc.legalBalls += isLegal ? 1 : 0;
 
           const scorecard = formatScorecard(acc);
           const innMeta = inningsMap.get(ball.inningsId);
